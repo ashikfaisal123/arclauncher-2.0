@@ -19,6 +19,8 @@
 import 'package:arclauncher/widgets/settings/settings_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:provider/provider.dart';
+import 'package:arclauncher/providers/settings_service.dart';
 import 'package:arclauncher/l10n/app_localizations.dart';
 import 'focusable_settings_tile.dart';
 import 'launcher_sections_panel_page.dart';
@@ -37,6 +39,7 @@ class InterfaceSettingsPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     AppLocalizations localizations = AppLocalizations.of(context)!;
+    final compactRows = context.select<SettingsService, bool>((settings) => settings.compactHomeRows);
 
     return Column(
       children: [
@@ -45,6 +48,12 @@ class InterfaceSettingsPage extends StatelessWidget {
           child: SingleChildScrollView(
             child: Column(
               children: [
+                FocusableSettingsTile(
+                  leading: Icon(compactRows ? Icons.check_box : Icons.check_box_outline_blank),
+                  title: const Text('Wallpaper-first app rows'),
+                  subtitle: const Text('Show up to three scrolling rows at the bottom'),
+                  onPressed: () => context.read<SettingsService>().setCompactHomeRows(!compactRows),
+                ),
                 FocusableSettingsTile(
                   showChevron: true,
                   autofocus: true,

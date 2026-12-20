@@ -33,6 +33,7 @@ import 'package:arclauncher/providers/settings_service.dart';
 import 'package:arclauncher/providers/wallpaper_service.dart';
 import 'package:arclauncher/providers/watch_next_service.dart';
 import 'package:arclauncher/widgets/app_card.dart';
+import 'package:arclauncher/widgets/home_app_shelf.dart';
 import 'package:arclauncher/widgets/arc_screensaver.dart';
 import 'package:arclauncher/widgets/cached_blur_backdrop.dart';
 import 'package:arclauncher/widgets/category_clean_row.dart';
@@ -69,6 +70,7 @@ class _FLauncherState extends State<FLauncher> with WidgetsBindingObserver {
   final GlobalKey<FocusAwareAppBarState> _appBarKey = GlobalKey();
   final ScrollController _scrollController = ScrollController();
   int _homePressGeneration = 0;
+  int _compactShelfGeneration = 0;
   final GlobalKey _dockKey = GlobalKey();
   late final _HeroBackdropBaker _heroBackdropBaker = _HeroBackdropBaker();
   Timer? _saverTimer;
@@ -150,7 +152,8 @@ class _FLauncherState extends State<FLauncher> with WidgetsBindingObserver {
               builder: (_, wallpaperService, settingsService, watchNextService, __) {
                 final author = wallpaperService.slideshowAuthor;
                 final redditCredit = wallpaperService.redditWallpaperCredit;
-                final isBigPicture = settingsService.showWatchNextSection && settingsService.watchNextBigPictureMode;
+                final isBigPicture = !settingsService.compactHomeRows &&
+                    settingsService.showWatchNextSection && settingsService.watchNextBigPictureMode;
                 final activeItem = isBigPicture ? watchNextService.activeHeroItem : null;
                 final heroUri = isBigPicture ? watchNextService.getPosterUriForItem(activeItem) : null;
                 final heroBytes = isBigPicture ? watchNextService.getCachedPoster(heroUri) : null;
@@ -241,7 +244,7 @@ class _FLauncherState extends State<FLauncher> with WidgetsBindingObserver {
           Selector3<LauncherState, SettingsService, WallpaperService, (bool, bool, bool)>(
             selector: (_, launcherState, settings, wallpaperService) => (
               launcherState.appGridFocused,
-              settings.backgroundBlurDisabled,
+              settings.backgroundBlurDisabled || settings.compactHomeRows,
               wallpaperService.hasVideoBackground,
             ),
             builder: (_, data, __) {
@@ -282,12 +285,16 @@ class _FLauncherState extends State<FLauncher> with WidgetsBindingObserver {
               backgroundColor: Colors.transparent,
               appBar: FocusAwareAppBar(key: _appBarKey, onRefresh: _closeRunningApps),
               // (initialized (data.$1), layoutVersion (data.$2), showAppNamesBelowIcons (data.$3))
-              body: Selector2<AppsService, SettingsService, (bool, int, bool)>(
+              body: Selector2<AppsService, SettingsService, (bool, int, bool, bool)>(
                 selector: (_, appsService, settingsService) =>
-                    (appsService.initialized, appsService.layoutVersion, settingsService.showAppNamesBelowIcons),
+                    (appsService.initialized, appsService.layoutVersion,
+                     settingsService.showAppNamesBelowIcons, settingsService.compactHomeRows),
                 builder: (context, data, _) {
                   if (data.$1) {
-                    return _tvOSLayout(context, context.read<AppsService>(), showAppNames: data.$3);
+                    final apps = context.read<AppsService>();
+                    return data.$4
+                        ? _compactHome(apps)
+                        : _tvOSLayout(context, apps, showAppNames: data.$3);
                   } else {
                     return _emptyState(context);
                   }
@@ -322,6 +329,39 @@ class _FLauncherState extends State<FLauncher> with WidgetsBindingObserver {
   void _onHomeSectionFocused() {
     _setAppGridFocused(false);
   }
+
+  Widget _compactHome(AppsService apps) => GestureDetector(
+    excludeFromSemantics: true,
+    behavior: HitTestBehavior.translucent,
+    onTapUp: _onEmptyHomeClick,
+    child: LayoutBuilder(
+      builder: (context, bounds) => Column(
+        children: [
+          Expanded(
+            child: SingleChildScrollView(
+              child: Column(
+                children: [
+                  HomeWidgetShelf(onFocused: _onHomeSectionFocused, minimumHeight: 0),
+                  WatchNextRow(compact: true, onItemFocused: _onHomeSectionFocused),
+                ],
+              ),
+            ),
+          ),
+          SizedBox(
+            height: bounds.maxHeight / 2,
+            child: HomeAppShelf(
+              key: ValueKey(_compactShelfGeneration),
+              categories: [
+                ...apps.categories.where((category) => category.name == 'Favorites'),
+                ...apps.launcherSections.whereType<Category>().where((category) => category.name != 'Favorites'),
+              ],
+              onFocused: _onAppGridFocused,
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
 
   Widget _tvOSLayout(BuildContext context, AppsService appsService, {required bool showAppNames}) {
     final favoritesCategory = appsService.categories.firstWhereOrNull((c) => c.name == 'Favorites');
@@ -602,6 +642,10 @@ class _FLauncherState extends State<FLauncher> with WidgetsBindingObserver {
     // dialogs). They sit in the root navigator; SettingsPanel's own Navigator
     // goes away with its dialog route.
     Navigator.of(context, rootNavigator: true).popUntil((route) => route.isFirst);
+    if (context.read<SettingsService>().compactHomeRows) {
+      setState(() => _compactShelfGeneration++);
+      return;
+    }
     if (!_scrollController.hasClients) return;
     final generation = ++_homePressGeneration;
     await _scrollController.animateTo(

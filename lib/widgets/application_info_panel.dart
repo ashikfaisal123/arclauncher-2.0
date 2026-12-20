@@ -21,6 +21,9 @@ import 'package:path_provider/path_provider.dart';
 import 'package:flutter/material.dart';
 import 'package:arclauncher/flauncher_channel.dart';
 import 'package:arclauncher/providers/apps_service.dart';
+import 'package:arclauncher/providers/app_folders.dart';
+import 'package:arclauncher/providers/settings_service.dart';
+import 'package:arclauncher/widgets/app_folder_widgets.dart';
 import 'package:arclauncher/widgets/add_to_category_dialog.dart';
 import 'package:arclauncher/widgets/side_panel_dialog.dart';
 import 'package:arclauncher/widgets/tv_media_picker.dart';
@@ -100,7 +103,18 @@ class _ApplicationInfoPanelState extends State<ApplicationInfoPanel>
               child: SingleChildScrollView(
                 child: Column(
                  children: [
-                   // Add to Category button (First as requested)
+                   if (context.watch<SettingsService>().compactHomeRows)
+                     TextButton.icon(
+                       autofocus: true,
+                       icon: const Icon(Icons.create_new_folder_outlined),
+                       label: Text(context.watch<AppFolders>().containing(widget.application.packageName) == null
+                           ? 'Move to folder' : 'Move or remove from folder'),
+                       onPressed: () async {
+                         await chooseAppFolder(context, widget.application, widget.category?.id ?? 0);
+                         if (context.mounted) Navigator.of(context).pop(ApplicationInfoPanelResult.none);
+                       },
+                     ),
+                   // Add to Category button
                    TextButton(
                      child: Row(
                        children: [

@@ -97,6 +97,12 @@ class SettingsService extends ChangeNotifier {
   static final defaultDateFormat = "EEEE d";
   static final defaultTimeFormat = "H:mm";
   final SharedPreferences _sharedPreferences;
+  bool get compactHomeRows => _sharedPreferences.getBool('arc_compact_home_rows') ?? true;
+
+  void setCompactHomeRows(bool enabled) {
+    _sharedPreferences.setBool('arc_compact_home_rows', enabled);
+    notifyListeners();
+  }
 
   bool get appHighlightAnimationEnabled =>
       showFocusBorders && (_sharedPreferences.getBool(_appHighlightAnimationEnabledKey) ?? false);

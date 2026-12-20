@@ -49,12 +49,14 @@ const double _kWatchNextHorizontalPadding =
 class WatchNextRow extends StatelessWidget {
   final bool isFirstSection;
   final bool isAboveDock;
+  final bool compact;
   final VoidCallback? onItemFocused;
 
   const WatchNextRow({
     super.key,
     this.isFirstSection = false,
     this.isAboveDock = false,
+    this.compact = false,
     this.onItemFocused,
   });
 
@@ -93,7 +95,7 @@ class WatchNextRow extends StatelessWidget {
           return const SizedBox.shrink();
         }
 
-        final isBigPicture = context.select<SettingsService, bool>((s) => s.watchNextBigPictureMode);
+        final isBigPicture = context.select<SettingsService, bool>((s) => !compact && s.watchNextBigPictureMode);
 
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,

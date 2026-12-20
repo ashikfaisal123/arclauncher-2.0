@@ -72,9 +72,21 @@ class AppCard extends StatefulWidget {
   final VoidCallback? onFocused;
   final bool ensureVisibleOnFocus;
   final bool onlyScrollWhenNearBottom;
+  final Widget? artwork;
+  final VoidCallback? open;
+  final VoidCallback? options;
+  final FocusNode? focusNode;
+  final KeyEventResult Function(LogicalKeyboardKey?)? onNavigate;
+  final bool showCategoryActions;
 
   const AppCard({
     super.key,
+    this.artwork,
+    this.open,
+    this.options,
+    this.focusNode,
+    this.onNavigate,
+    this.showCategoryActions = true,
     required this.application,
     required this.category,
     required this.autofocus,
@@ -122,11 +134,13 @@ class _AppCardState extends State<AppCard> with SingleTickerProviderStateMixin {
     super.initState();
     _animation = AnimationController(vsync: this, duration: const Duration(milliseconds: 1200));
     _curvedAnimation = CurvedAnimation(parent: _animation, curve: Curves.easeInOut);
-    _focusNode = FocusNode();
+    _focusNode = widget.focusNode ?? FocusNode();
     _isTraditionalHighlightMode = FocusManager.instance.highlightMode == FocusHighlightMode.traditional;
 
     FocusManager.instance.addHighlightModeListener(_focusHighlightModeChanged);
-    _loadAppImage(Provider.of<AppsService>(context, listen: false));
+    if (widget.artwork == null) {
+      _loadAppImage(Provider.of<AppsService>(context, listen: false));
+    }
 
     // Check if we need to restore focus/reorder mode after a move
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -153,7 +167,7 @@ class _AppCardState extends State<AppCard> with SingleTickerProviderStateMixin {
       _loadedImage = null;
       _imageLoadError = false;
       _loadAppImage(appsService);
-    } else if (_imageRevision != appsService.imageRevision(widget.application.packageName)) {
+    } else if (widget.artwork == null && _imageRevision != appsService.imageRevision(widget.application.packageName)) {
       _loadAppImage(appsService);
     }
 
@@ -179,7 +193,7 @@ class _AppCardState extends State<AppCard> with SingleTickerProviderStateMixin {
     FocusManager.instance.removeHighlightModeListener(_focusHighlightModeChanged);
     _curvedAnimation.dispose();
     _animation.dispose();
-    _focusNode.dispose();
+    if (widget.focusNode == null) _focusNode.dispose();
 
     super.dispose();
   }
@@ -212,7 +226,7 @@ class _AppCardState extends State<AppCard> with SingleTickerProviderStateMixin {
           ),
         );
     final accent = context.select<WallpaperService, Color?>((service) => service.widgetAccent);
-    final appImageWidget = pack == HomeIconPack.original
+    final appImageWidget = widget.artwork ?? (pack == HomeIconPack.original
         ? _originalAppIcon(iconStyle.iconSize, showAppNames)
         : pack.isStyled
         ? HomeStyledIcon(
@@ -231,7 +245,7 @@ class _AppCardState extends State<AppCard> with SingleTickerProviderStateMixin {
             borderColor: classicColors?.border,
             glowColor: classicColors?.glow,
             child: _appImage(iconColor: classicColors?.icon),
-          );
+          ));
     final bool shouldHighlight = _shouldHighlight();
 
     return FocusKeyboardListener(
@@ -688,7 +702,9 @@ class _AppCardState extends State<AppCard> with SingleTickerProviderStateMixin {
         setState(() => _clicked = true);
         Future.delayed(const Duration(milliseconds: 150), () {
           if (!mounted) return;
-          if (widget.application.packageName == 'local.minipc.arc') {
+          if (widget.open != null) {
+            widget.open!();
+          } else if (widget.application.packageName == 'local.minipc.arc') {
             SettingsPanel.open(context);
           } else {
             context.read<AppsService>().launchApp(widget.application);
@@ -706,12 +722,16 @@ class _AppCardState extends State<AppCard> with SingleTickerProviderStateMixin {
       Actions.invoke(context, const MoveFocusToSettingsIntent());
       return KeyEventResult.handled;
     }
-    return KeyEventResult.ignored;
+    return widget.onNavigate?.call(key) ?? KeyEventResult.ignored;
   }
 
   KeyEventResult _onLongPress(LogicalKeyboardKey? key) {
     if (!_moving && (key == null || longPressableKeys.contains(key))) {
-      _showPanel();
+      if (widget.options != null) {
+        widget.options!();
+      } else {
+        _showPanel();
+      }
       return KeyEventResult.handled;
     }
     return KeyEventResult.ignored;
@@ -720,9 +740,12 @@ class _AppCardState extends State<AppCard> with SingleTickerProviderStateMixin {
   Future<void> _showPanel() async {
     final result = await showDialog<ApplicationInfoPanelResult>(
       context: context,
-      builder: (context) => ApplicationInfoPanel(category: widget.category, application: widget.application),
+      builder: (context) => ApplicationInfoPanel(
+        category: widget.showCategoryActions ? widget.category : null,
+        application: widget.application,
+      ),
     );
-    if (result == ApplicationInfoPanelResult.reorderApp) {
+    if (mounted && result == ApplicationInfoPanelResult.reorderApp) {
       setState(() => _moving = true);
     }
   }
