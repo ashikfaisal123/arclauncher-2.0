@@ -195,6 +195,7 @@ public class MainActivity extends FlutterActivity {
     protected void onDestroy() {
         if (installedWidgets != null) installedWidgets.close();
         if (widgetStream != null) widgetStream.close();
+        if (folderVideoPlayer != null) folderVideoPlayer.close();
         imageExecutor.shutdown();
         unregisterReceiver(clockChangeReceiver);
         super.onDestroy();
@@ -379,6 +380,15 @@ public class MainActivity extends FlutterActivity {
                     }
                 }
                 case "stageWallpaperVideo" -> stageWallpaperVideo(call.arguments(), result);
+                case "playFolderWallpaper" -> {
+                    if (folderVideoPlayer == null)
+                        folderVideoPlayer = new FolderVideoPlayer(this, flutterEngine.getRenderer());
+                    folderVideoPlayer.play(call.arguments(), result);
+                }
+                case "stopFolderWallpaper" -> {
+                    if (folderVideoPlayer != null) folderVideoPlayer.close();
+                    result.success(null);
+                }
                 case "pickVideoFolder" -> {
                     if (pendingFileExplorerResult != null) {
                         result.error("picker_busy", "Files is already open", null);
@@ -963,6 +973,7 @@ public class MainActivity extends FlutterActivity {
 
 
     private WidgetStream widgetStream;
+    private FolderVideoPlayer folderVideoPlayer;
     private long lastWidgetTime, lastWidgetRx, lastWidgetTx, lastWidgetCpu;
 
     private Map<String, Object> widgetStats() {

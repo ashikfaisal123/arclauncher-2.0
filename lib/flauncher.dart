@@ -122,10 +122,7 @@ class _FLauncherState extends State<FLauncher> with WidgetsBindingObserver {
         fit: StackFit.expand,
         children: [
           Consumer<WallpaperService>(
-            builder: (context, wallpaper, _) => AnimatedSwitcher(
-              duration: const Duration(milliseconds: 1500),
-              child: _wallpaper(context, wallpaper),
-            ),
+            builder: (context, wallpaper, _) => _wallpaperLayer(context, wallpaper),
           ),
           const ColoredBox(color: Color(0x38000000)),
           Scaffold(
@@ -248,12 +245,7 @@ class _FLauncherState extends State<FLauncher> with WidgetsBindingObserver {
                 return Stack(
                   children: [
                     // Crossfade between wallpapers (each one has a revision-based key).
-                    AnimatedSwitcher(
-                      duration: const Duration(milliseconds: 1500),
-                      child: hasHeroBackdrop
-                          ? const SizedBox.shrink(key: ValueKey('occluded_wallpaper'))
-                          : _wallpaper(context, wallpaperService),
-                    ),
+                    if (!hasHeroBackdrop) _wallpaperLayer(context, wallpaperService),
                     // Hero items crossfade once baked simultaneously with dock blur.
                     AnimatedSwitcher(
                       duration: _kHeroFadeDuration,
@@ -897,6 +889,14 @@ class _FLauncherState extends State<FLauncher> with WidgetsBindingObserver {
         ),
       ),
     );
+  }
+
+  Widget _wallpaperLayer(BuildContext context, WallpaperService wallpaperService) {
+    final wallpaper = _wallpaper(context, wallpaperService);
+    // The TV decoder may only support one wallpaper video at a time.
+    return wallpaperService.hasVideoBackground
+        ? wallpaper
+        : AnimatedSwitcher(duration: const Duration(milliseconds: 1500), child: wallpaper);
   }
 
   Widget _wallpaper(BuildContext context, WallpaperService wallpaperService) {

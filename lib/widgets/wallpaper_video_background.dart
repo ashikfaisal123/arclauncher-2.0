@@ -16,10 +16,13 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:video_player/video_player.dart';
+
+import '../flauncher_channel.dart';
 
 class WallpaperVideoBackground extends StatefulWidget {
   const WallpaperVideoBackground({
@@ -42,27 +45,81 @@ class WallpaperVideoBackground extends StatefulWidget {
 
 class _WallpaperVideoBackgroundState extends State<WallpaperVideoBackground>
     with WidgetsBindingObserver {
+  static Future<void> _handoff = Future.value();
+  static _WallpaperVideoBackgroundState? _decoderOwner;
   VideoPlayerController? _controller;
+  Map<String, int>? _folderTexture;
+  bool _usingFolderPlayer = false;
+  bool _visible = false;
+  bool _foreground = true;
+  int _request = 0;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _initController();
+    final lifecycle = WidgetsBinding.instance.lifecycleState;
+    _foreground = lifecycle == null || lifecycle == AppLifecycleState.resumed;
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final visible = TickerMode.valuesOf(context).enabled &&
+        ModalRoute.isCurrentOf(context) != false;
+    if (visible == _visible) return;
+    _visible = visible;
+    _updatePlayback();
   }
 
   @override
   void didUpdateWidget(WallpaperVideoBackground oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.file?.path != widget.file?.path || oldWidget.uri != widget.uri) {
-      _disposeController();
-      _initController();
+      _updatePlayback();
     }
   }
 
-  void _initController() {
+  void _updatePlayback() {
+    final request = ++_request;
+    void queueUpdate() {
+      _handoff = _handoff.then((_) async {
+        if (request != _request) return;
+        if (!mounted || !_visible || !_foreground) {
+          await _releaseDecoder();
+          return;
+        }
+        // Wait for the platform to release the old codec before opening another.
+        await _decoderOwner?._releaseDecoder();
+        if (!mounted || request != _request) return;
+        await _initController();
+      });
+    }
+
+    if (mounted && _visible && _foreground) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => queueUpdate());
+      WidgetsBinding.instance.ensureVisualUpdate();
+    } else {
+      queueUpdate();
+    }
+  }
+
+  Future<void> _initController() async {
     final VideoPlayerController controller;
     final uri = widget.uri;
+    if (uri != null && Uri.parse(uri).pathSegments.firstOrNull == 'tree') {
+      _decoderOwner = this;
+      _usingFolderPlayer = true;
+      try {
+        final texture = await FLauncherChannel().playFolderWallpaper(uri)
+            .timeout(const Duration(seconds: 8));
+        if (mounted && _visible && _foreground) setState(() => _folderTexture = texture);
+      } catch (error) {
+        debugPrint('Folder wallpaper playback failed: $error');
+        await _releaseDecoder();
+      }
+      return;
+    }
     if (uri != null) {
       final resource = Uri.parse(uri);
       controller = resource.scheme == 'content'
@@ -72,65 +129,78 @@ class _WallpaperVideoBackgroundState extends State<WallpaperVideoBackground>
       controller = VideoPlayerController.file(widget.file!);
     }
     _controller = controller;
-    controller.initialize().then((_) {
-      if (!mounted || _controller != controller) {
-        return;
-      }
-      controller.setLooping(true);
-      controller.setVolume(0);
-      controller.play();
-      setState(() {});
-    }).catchError((error) {
+    _decoderOwner = this;
+    try {
+      await controller.initialize().timeout(const Duration(seconds: 8));
+      if (!mounted || !_visible || !_foreground) return;
+      await controller.setLooping(true);
+      await controller.setVolume(0);
+      await controller.play();
+      if (mounted) setState(() {});
+    } catch (error) {
       debugPrint('Video wallpaper initialization failed: $error');
-      if (mounted) {
-        setState(() {});
-      }
-    });
+      await _releaseDecoder();
+    }
   }
 
-  void _disposeController() {
-    _controller?.dispose();
+  Future<void> _releaseDecoder() async {
+    final controller = _controller;
     _controller = null;
+    _folderTexture = null;
+    if (_decoderOwner == this) _decoderOwner = null;
+    try {
+      if (_usingFolderPlayer) {
+        _usingFolderPlayer = false;
+        await FLauncherChannel().stopFolderWallpaper();
+      }
+      await controller?.dispose();
+    } catch (error) {
+      debugPrint('Could not release wallpaper decoder: $error');
+    }
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    _disposeController();
+    _visible = false;
+    _updatePlayback();
     super.dispose();
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    final controller = _controller;
-    if (controller == null || !controller.value.isInitialized) return;
-
-    if (state == AppLifecycleState.resumed) {
-      controller.play();
-    } else if (state == AppLifecycleState.paused ||
-        state == AppLifecycleState.inactive) {
-      controller.pause();
-    }
+    final foreground = state == AppLifecycleState.resumed;
+    if (_foreground == foreground) return;
+    _foreground = foreground;
+    _updatePlayback();
   }
 
   @override
   Widget build(BuildContext context) {
+    final texture = _folderTexture;
+    if (texture != null) {
+      return _coverVideo(
+        Size(texture['width']!.toDouble(), texture['height']!.toDouble()),
+        Texture(textureId: texture['texture']!),
+      );
+    }
     final controller = _controller;
     if (controller == null || !controller.value.isInitialized) {
       return const ColoredBox(color: Colors.black);
     }
 
-    final size = controller.value.size;
-    return RepaintBoundary(
+    return _coverVideo(controller.value.size, VideoPlayer(controller));
+  }
+
+  Widget _coverVideo(Size size, Widget video) => RepaintBoundary(
         child: SizedBox.expand(
       child: FittedBox(
         fit: BoxFit.cover,
         child: SizedBox(
           width: size.width,
           height: size.height,
-          child: RepaintBoundary(child: VideoPlayer(controller)),
+          child: RepaintBoundary(child: video),
         ),
       ),
     ));
-  }
 }
