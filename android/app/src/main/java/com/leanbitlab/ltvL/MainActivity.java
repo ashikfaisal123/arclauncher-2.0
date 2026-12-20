@@ -26,6 +26,7 @@ import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.ServiceConnection;
 import android.content.pm.PackageManager;
+import android.content.res.Configuration;
 import android.content.pm.*;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
@@ -50,6 +51,9 @@ import android.Manifest;
 import androidx.annotation.NonNull;
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.FileProvider;
+import androidx.core.view.WindowCompat;
+import androidx.core.view.WindowInsetsCompat;
+import androidx.core.view.WindowInsetsControllerCompat;
 import androidx.annotation.RequiresApi;
 
 import java.util.ArrayList;
@@ -148,6 +152,7 @@ public class MainActivity extends FlutterActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        hideSystemBars();
         launcherResolution = new LauncherResolution(this);
         clockChangeReceiver = new BroadcastReceiver() {
             @Override
@@ -161,6 +166,27 @@ public class MainActivity extends FlutterActivity {
         clockFilter.addAction(Intent.ACTION_TIME_CHANGED);
         clockFilter.addAction(Intent.ACTION_TIMEZONE_CHANGED);
         registerReceiver(clockChangeReceiver, clockFilter);
+    }
+
+    @Override public void onPostResume() {
+        super.onPostResume();
+        hideSystemBars();
+    }
+
+    @Override public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus) hideSystemBars();
+    }
+
+    @Override public void onConfigurationChanged(@NonNull Configuration configuration) {
+        super.onConfigurationChanged(configuration);
+        if (hasWindowFocus()) hideSystemBars();
+    }
+
+    private void hideSystemBars() {
+        var controller = WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
+        controller.setSystemBarsBehavior(WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+        controller.hide(WindowInsetsCompat.Type.systemBars());
     }
 
     @Override
