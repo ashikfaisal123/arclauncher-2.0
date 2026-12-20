@@ -50,11 +50,6 @@ class FLauncherApp extends StatelessWidget
 
   const FLauncherApp();
 
-  static final _launcherScale =
-      const EventChannel('local.minipc.arc/launcher-scale')
-          .receiveBroadcastStream()
-          .cast<double>();
-
   @override
   Widget build(BuildContext context) {
     AppsService appsService = context.read<AppsService>();
@@ -70,33 +65,6 @@ class FLauncherApp extends StatelessWidget
         final background = xenon ? const Color(0xFF070D18) : const Color(0xFF121212);
 
         return MaterialApp(
-      builder: (context, child) => StreamBuilder<double>(
-        stream: _launcherScale,
-        builder: (context, snapshot) {
-          final scale = snapshot.data ?? 1.0;
-          final media = MediaQuery.of(context);
-          final size = media.size * scale;
-          // Keep the UI's apparent size stable when Android fits the larger or
-          // smaller render surface into the physical display.
-          return FittedBox(
-            fit: BoxFit.fill,
-            child: SizedBox.fromSize(
-              size: size,
-              child: MediaQuery(
-                data: media.copyWith(
-                  size: size,
-                  devicePixelRatio: media.devicePixelRatio / scale,
-                  padding: media.padding * scale,
-                  viewPadding: media.viewPadding * scale,
-                  viewInsets: media.viewInsets * scale,
-                  systemGestureInsets: media.systemGestureInsets * scale,
-                ),
-                child: child!,
-              ),
-            ),
-          );
-        },
-      ),
       scrollBehavior: const MaterialScrollBehavior().copyWith(
         overscroll: false,
       ),

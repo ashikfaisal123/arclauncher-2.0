@@ -107,7 +107,6 @@ Future<void> _chooseRenderingResolution(BuildContext context) async {
   const channel = MethodChannel('me.efesser.flauncher/method');
   final status = await channel.invokeMapMethod<String, Object?>('arcLauncherResolution');
   if (!context.mounted || status == null) return;
-  final selected = status['selected'];
   final choice = await showDialog<int>(
     context: context,
     builder: (dialogContext) => SimpleDialog(
@@ -116,19 +115,18 @@ Future<void> _chooseRenderingResolution(BuildContext context) async {
         Padding(
           padding: const EdgeInsets.fromLTRB(24, 0, 24, 10),
           child: Text(
-            'Arc renders at ${status['renderWidth']} × ${status['renderHeight']}.\n'
+            'Android UI: ${status['renderWidth']} × ${status['renderHeight']}.\n'
             'Display output: ${status['width']} × ${status['height']}.\n'
-            'Arc scales its interface to fit the connected display.',
+            'Changes Android’s UI size and text scale for all apps. Requires root access.',
           ),
         ),
         for (final (height, label) in [
-          (0, 'Auto · Match Android window'),
+          (0, 'Default · Restore Android size and scale'),
           (1080, '1080p · 1920 × 1080'),
           (2160, '4K UHD · 3840 × 2160'),
         ])
           FocusableSettingsTile(
-            autofocus: height == selected,
-            leading: Icon(height == selected ? Icons.radio_button_checked : Icons.radio_button_unchecked),
+            autofocus: height == 0,
             frameLeading: false,
             title: Text(label),
             onPressed: () => Navigator.of(dialogContext).pop(height),
@@ -140,7 +138,7 @@ Future<void> _chooseRenderingResolution(BuildContext context) async {
   final applied = await channel.invokeMethod<bool>('arcSetLauncherResolution', choice);
   if (applied != true && context.mounted) {
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Arc could not apply this rendering mode.')),
+      const SnackBar(content: Text('Android could not change UI size. Check Arc’s root access.')),
     );
   }
 }
