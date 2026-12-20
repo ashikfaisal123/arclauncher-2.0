@@ -121,6 +121,13 @@ class FLauncherChannel {
   Future<String?> pickWallpaperFile(String mimeType) =>
       _methodChannel.invokeMethod<String>('pickWallpaperFile', mimeType);
 
+  Future<String?> pickVideoFolder() => _methodChannel.invokeMethod<String>('pickVideoFolder');
+
+  Future<List<Map<String, String>>> listFolderVideos(String folder) async {
+    final entries = await _methodChannel.invokeListMethod<Map>('listFolderVideos', folder);
+    return [for (final entry in entries ?? const <Map>[]) Map<String, String>.from(entry)];
+  }
+
   Future<Map<String, dynamic>> getActiveNetworkInformation() async {
     Map<dynamic, dynamic> map = await _methodChannel.invokeMethod("getActiveNetworkInformation");
     return map.cast<String, dynamic>();

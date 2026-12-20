@@ -283,6 +283,34 @@ class SettingsService extends ChangeNotifier {
   int get arcSaverDim => _sharedPreferences.getInt('arc_saver_dim') ?? 45;
   int get arcSaverSlideSeconds => _sharedPreferences.getInt('arc_saver_slide_seconds') ?? 15;
   String get arcSaverBackground => _sharedPreferences.getString('arc_saver_background') ?? 'Wallpaper';
+  static const videoFolderSaverBackground = 'MotionBGs folder';
+
+  ({String folder, String category, int seconds, bool shuffle}) videoFolderOptions(bool saver) {
+    final prefix = saver ? 'video_folder_saver' : 'video_folder_home';
+    return (
+      folder: _sharedPreferences.getString('${prefix}_uri') ?? '',
+      category: _sharedPreferences.getString('${prefix}_category') ?? '',
+      seconds: _sharedPreferences.getInt('${prefix}_seconds') ?? (saver ? 60 : 3600),
+      shuffle: _sharedPreferences.getBool('${prefix}_shuffle') ?? true,
+    );
+  }
+
+  Future<void> setVideoFolderOptions(
+    bool saver, {String? folder, String? category, int? seconds, bool? shuffle}
+  ) async {
+    final prefix = saver ? 'video_folder_saver' : 'video_folder_home';
+    if (folder != null) await _sharedPreferences.setString('${prefix}_uri', folder);
+    if (category != null) await _sharedPreferences.setString('${prefix}_category', category);
+    if (seconds != null) await _sharedPreferences.setInt('${prefix}_seconds', seconds);
+    if (shuffle != null) await _sharedPreferences.setBool('${prefix}_shuffle', shuffle);
+    notifyListeners();
+  }
+
+  bool get homeVideoFolderEnabled =>
+      _sharedPreferences.getBool('video_folder_home_enabled') ?? false;
+
+  Future<void> setHomeVideoFolderEnabled(bool value) =>
+      _setDisplayBool('video_folder_home_enabled', value);
   bool get arcSaverClock => _sharedPreferences.getBool('arc_saver_clock') ?? true;
   bool get arcSaverWeather => _sharedPreferences.getBool('arc_saver_weather') ?? false;
   bool get arcSaverHourlyWeather =>

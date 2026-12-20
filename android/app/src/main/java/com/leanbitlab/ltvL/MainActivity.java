@@ -46,6 +46,7 @@ import android.provider.Settings;
 import android.util.Pair;
 import android.media.tv.TvContract;
 import android.database.Cursor;
+import android.provider.DocumentsContract;
 import android.Manifest;
 
 import androidx.annotation.NonNull;
@@ -132,6 +133,7 @@ public class MainActivity extends FlutterActivity {
     // Pending result of the ACTION_GET_CONTENT file-explorer pick; the Dart side
     // awaits it while the system picker is on screen.
     private static final int REQUEST_CODE_FILE_EXPLORER = 4002;
+    private static final int REQUEST_CODE_VIDEO_FOLDER = 4902;
     private MethodChannel.Result pendingFileExplorerResult;
 
     // singleTask: a repeated HOME press with the launcher on screen arrives here, not in onResume.
@@ -377,6 +379,35 @@ public class MainActivity extends FlutterActivity {
                     }
                 }
                 case "stageWallpaperVideo" -> stageWallpaperVideo(call.arguments(), result);
+                case "pickVideoFolder" -> {
+                    if (pendingFileExplorerResult != null) {
+                        result.error("picker_busy", "Files is already open", null);
+                        break;
+                    }
+                    try {
+                        startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
+                                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION
+                                        | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION),
+                                REQUEST_CODE_VIDEO_FOLDER);
+                        pendingFileExplorerResult = result;
+                    } catch (ActivityNotFoundException failure) {
+                        result.error("no_file_picker", "Android Files is unavailable", null);
+                    }
+                }
+                case "listFolderVideos" -> {
+                    String folder = call.arguments();
+                    imageExecutor.execute(() -> {
+                        try {
+                            var videos = new ArrayList<Map<String, String>>();
+                            Uri tree = Uri.parse(folder);
+                            listFolderVideos(tree, DocumentsContract.getTreeDocumentId(tree), "", videos);
+                            mainHandler.post(() -> result.success(videos));
+                        } catch (RuntimeException failure) {
+                            mainHandler.post(() -> result.error("folder_unavailable",
+                                    "Choose the video folder again", null));
+                        }
+                    });
+                }
                 case "getWallpaperProviders" -> result.success(getWallpaperProviders());
                 case "getPluginWallpaper" -> {
                     String uuid = (String) call.arguments();
@@ -873,6 +904,29 @@ public class MainActivity extends FlutterActivity {
         });
     }
 
+    private void listFolderVideos(Uri tree, String directory, String category,
+                                  List<Map<String, String>> videos) {
+        var children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, directory);
+        try (Cursor cursor = getContentResolver().query(children, new String[]{
+                DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                DocumentsContract.Document.COLUMN_MIME_TYPE
+        }, null, null, null)) {
+            if (cursor == null) return;
+            while (cursor.moveToNext()) {
+                String id = cursor.getString(0);
+                String name = cursor.getString(1);
+                String mime = cursor.getString(2);
+                if (DocumentsContract.Document.MIME_TYPE_DIR.equals(mime)) {
+                    if (category.isEmpty()) listFolderVideos(tree, id, name, videos);
+                } else if (mime != null && mime.startsWith("video/")) {
+                    videos.add(Map.of("name", name, "category", category, "uri",
+                            DocumentsContract.buildDocumentUriUsingTree(tree, id).toString()));
+                }
+            }
+        }
+    }
+
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         if(installedWidgets!=null && installedWidgets.onActivityResult(requestCode,resultCode)) return;
@@ -881,6 +935,19 @@ public class MainActivity extends FlutterActivity {
             pendingWidgetPhotos = null;
             if (resultCode == RESULT_OK && data != null) importWidgetPhotos(data, result);
             else result.success(null);
+            return;
+        }
+        if (requestCode == REQUEST_CODE_VIDEO_FOLDER && pendingFileExplorerResult != null) {
+            var result = pendingFileExplorerResult;
+            pendingFileExplorerResult = null;
+            Uri tree = resultCode == RESULT_OK && data != null ? data.getData() : null;
+            try {
+                if (tree != null) getContentResolver().takePersistableUriPermission(
+                        tree, data.getFlags() & Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                result.success(tree == null ? null : tree.toString());
+            } catch (SecurityException failure) {
+                result.error("folder_permission", "Android could not save access to that folder", null);
+            }
             return;
         }
         if (requestCode == REQUEST_CODE_FILE_EXPLORER && pendingFileExplorerResult != null) {

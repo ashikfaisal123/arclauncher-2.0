@@ -29,6 +29,7 @@ import 'package:arclauncher/providers/settings_service.dart';
 import 'package:arclauncher/providers/unsplash_slideshow.dart';
 import 'package:arclauncher/providers/openverse_slideshow.dart';
 import 'package:arclauncher/providers/uhd_paper_feed.dart';
+import 'package:arclauncher/providers/video_folder_rotation.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart' show HSLColor;
 import 'package:flutter/foundation.dart' show listEquals;
@@ -156,7 +157,12 @@ class WallpaperService extends ChangeNotifier {
   bool _advancingFromHome = false;
 
   Future<void> advanceHomeWallpaper() async {
-    if (!_initialized || _advancingFromHome || hasVideoBackground) return;
+    if (!_initialized || _advancingFromHome) return;
+    if (_settingsService.homeVideoFolderEnabled) {
+      await _videoFolder.next();
+      return;
+    }
+    if (hasVideoBackground) return;
     _advancingFromHome = true;
     try {
       if (_settingsService.wallpaperProviderUuid != null) {
@@ -271,6 +277,15 @@ class WallpaperService extends ChangeNotifier {
   Timer? _pluginTimer;
   String? _lastPluginUuid;
   String? _pluginWallpaperVideoUri;
+  final _videoFolder = VideoFolderRotation();
+
+  String? get videoBackgroundUri => _videoFolder.current ?? pluginWallpaperVideoUri;
+
+  void _configureVideoFolder() => _videoFolder.configure(
+    _settingsService.homeVideoFolderEnabled ? _settingsService.videoFolderOptions(false) : null,
+  );
+
+  void _onVideoFolderChanged() => _updateWallpaper(force: true);
 
   /// Current plugin video wallpaper, streamed from the provider; only exposed
   /// while a provider is selected.
@@ -281,7 +296,7 @@ class WallpaperService extends ChangeNotifier {
 
   /// Whether any video wallpaper (local or plugin) covers the screen.
   bool get hasVideoBackground =>
-      wallpaperVideoFile != null || pluginWallpaperVideoUri != null;
+      wallpaperVideoFile != null || videoBackgroundUri != null;
 
   static const Duration redditConfigDebounce = Duration(seconds: 3);
 
@@ -370,6 +385,7 @@ class WallpaperService extends ChangeNotifier {
   );
 
   void _onSettingsChanged() {
+    if (_initialized) _configureVideoFolder();
     if (_initialized && _uhdPaperConfig != _lastUhdPaperConfig) {
       _updateUhdPaperState();
       _updateWallpaper(force: true);
@@ -416,6 +432,7 @@ class WallpaperService extends ChangeNotifier {
 
   @override
   void dispose() {
+    _videoFolder.dispose();
     _widgetPaletteRequest++;
     _initialized = false;
     _localWallpaperChanges?.cancel();
@@ -488,6 +505,8 @@ class WallpaperService extends ChangeNotifier {
     _updateRedditState();
     _updatePluginState();
     _updateUhdPaperState();
+    _videoFolder.addListener(_onVideoFolderChanged);
+    _configureVideoFolder();
   }
 
   void _updateUhdPaperState() {
@@ -766,7 +785,7 @@ class WallpaperService extends ChangeNotifier {
     final slideshowFile = _slideshowFile;
     final redditFile = _redditFile;
     final pluginFile = _pluginWallpaperFile;
-    final pluginVideoUri = pluginWallpaperVideoUri;
+    final pluginVideoUri = videoBackgroundUri;
     final openverseFile = _openverseFile;
     if (pluginVideoUri != null) {
       // The plugin video background covers the screen instead of an image.

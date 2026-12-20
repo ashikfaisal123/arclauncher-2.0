@@ -120,6 +120,7 @@ class ArcDisplayPage extends StatelessWidget {
             subtitle: const Text('Plays muted'),
             onPressed: () => _chooseWallpaper(context, video: true),
           ),
+          ..._videoFolderTiles(context, settings, saver: false),
         ],
       ),
       _ => (
@@ -140,9 +141,12 @@ class ArcDisplayPage extends StatelessWidget {
           _choice(
             'Background',
             settings.arcSaverBackground,
-            ['Wallpaper', 'Black', 'Photo or GIF', 'Slideshow', 'Video', SettingsService.uhdPaperSaverBackground],
+            ['Wallpaper', 'Black', 'Photo or GIF', 'Slideshow', 'Video',
+              SettingsService.uhdPaperSaverBackground, SettingsService.videoFolderSaverBackground],
             settings.setArcSaverBackground,
           ),
+          if (settings.arcSaverBackground == SettingsService.videoFolderSaverBackground)
+            ..._videoFolderTiles(context, settings, saver: true),
           if (settings.arcSaverBackground == SettingsService.uhdPaperSaverBackground)
             FocusableSettingsTile(
               title: const Text('UHD Paper settings'),
@@ -455,6 +459,7 @@ class ArcDisplayPage extends StatelessWidget {
       final uri = await FLauncherChannel().pickWallpaperFile(video ? 'video/*' : 'image/*');
       if (uri == null || !context.mounted) return;
       await wallpaper.importLiveWallpaper(uri, video: video);
+      if (context.mounted) await context.read<SettingsService>().setHomeVideoFolderEnabled(false);
     } on PlatformException catch (error) {
       if (context.mounted && error.code != 'picker_busy') {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
@@ -469,4 +474,100 @@ class ArcDisplayPage extends StatelessWidget {
       }
     }
   }
+
+  List<Widget> _videoFolderTiles(
+    BuildContext context, SettingsService settings, {required bool saver}
+  ) {
+    final options = settings.videoFolderOptions(saver);
+    return [
+      FocusableSettingsTile(
+        title: const Text('Choose MotionBGs video folder'),
+        subtitle: const Text('Put videos in subfolders to create categories'),
+        showChevron: true,
+        onPressed: () => _chooseVideoFolder(context, settings, saver),
+      ),
+      if (options.folder.isNotEmpty) ...[
+        if (!saver)
+          _toggle('Use MotionBGs folder on Home', settings.homeVideoFolderEnabled,
+              settings.setHomeVideoFolderEnabled),
+        FocusableSettingsTile(
+          title: const Text('Video category'),
+          subtitle: Text(options.category.isEmpty ? 'All categories' : options.category),
+          showChevron: true,
+          onPressed: () => _chooseVideoCategory(context, settings, saver),
+        ),
+        _toggle('Shuffle videos', options.shuffle,
+            (value) => settings.setVideoFolderOptions(saver, shuffle: value)),
+        _choice(
+          'Video rotation interval',
+          options.seconds,
+          [0, 10, 30, 60, 300, 900, 1800, 3600, 7200, 21600, 86400],
+          (value) => settings.setVideoFolderOptions(saver, seconds: value),
+          label: (value) => switch (value) {
+            0 => 'Off · loop current video',
+            < 60 => '$value seconds',
+            < 3600 => '${value ~/ 60} min',
+            _ => '${value ~/ 3600} hr',
+          },
+          adjustable: true,
+        ),
+        if (!saver && settings.homeVideoFolderEnabled)
+          FocusableSettingsTile(
+            title: const Text('Next video'),
+            onPressed: () => context.read<WallpaperService>().advanceHomeWallpaper(),
+          ),
+      ],
+    ];
+  }
+
+  Future<void> _chooseVideoFolder(
+    BuildContext context, SettingsService settings, bool saver
+  ) async {
+    try {
+      final channel = FLauncherChannel();
+      final folder = await channel.pickVideoFolder();
+      if (folder == null || !context.mounted) return;
+      if ((await channel.listFolderVideos(folder)).isEmpty) {
+        if (context.mounted) _videoFolderMessage(context, 'No videos found in that folder.');
+        return;
+      }
+      await settings.setVideoFolderOptions(saver, folder: folder, category: '');
+      if (!saver) await settings.setHomeVideoFolderEnabled(true);
+    } on PlatformException catch (error) {
+      if (context.mounted) _videoFolderMessage(context, error.message ?? 'Could not open the video folder.');
+    }
+  }
+
+  Future<void> _chooseVideoCategory(
+    BuildContext context, SettingsService settings, bool saver
+  ) async {
+    try {
+      final options = settings.videoFolderOptions(saver);
+      final entries = await FLauncherChannel().listFolderVideos(options.folder);
+      final categories = {
+        for (final video in entries)
+          if (video['category'] case final String category when category.isNotEmpty) category,
+      }.toList()..sort();
+      if (!context.mounted) return;
+      final selected = await showDialog<String>(
+        context: context,
+        builder: (context) => SimpleDialog(
+          title: const Text('Video category'),
+          children: [
+            for (final category in ['', ...categories])
+              SimpleDialogOption(
+                onPressed: () => Navigator.pop(context, category),
+                child: Text(category.isEmpty ? 'All categories' : category),
+              ),
+          ],
+        ),
+      );
+      if (selected != null) await settings.setVideoFolderOptions(saver, category: selected);
+    } on PlatformException catch (error) {
+      if (context.mounted) _videoFolderMessage(context, error.message ?? 'Could not read categories.');
+    }
+  }
+
+  void _videoFolderMessage(BuildContext context, String message) =>
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
 }

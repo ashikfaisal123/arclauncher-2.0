@@ -9,6 +9,7 @@ import 'package:provider/provider.dart';
 import '../flauncher_channel.dart';
 import '../providers/settings_service.dart';
 import '../providers/uhd_paper_screensaver.dart';
+import '../providers/video_folder_rotation.dart';
 import '../providers/wallpaper_service.dart';
 import 'home_widgets.dart';
 import 'launcher_alternative_view.dart';
@@ -130,6 +131,12 @@ class ArcScreensaver extends StatelessWidget {
 
   Widget _background(BuildContext context, String mode) {
     if (mode == 'Black') return const SizedBox.expand();
+    if (mode == SettingsService.videoFolderSaverBackground) {
+      final options = context.select<SettingsService, VideoFolderOptions>(
+        (settings) => settings.videoFolderOptions(true),
+      );
+      return _VideoFolderBackground(options: options);
+    }
     if (mode == SettingsService.uhdPaperSaverBackground) {
       final interval = context.select<SettingsService, int>(
         (settings) => settings.uhdPaperOptions(screensaver: true).interval,
@@ -142,7 +149,7 @@ class ArcScreensaver extends StatelessWidget {
     }
     if (mode == 'Wallpaper') {
       final wallpaper = context.watch<WallpaperService>();
-      final uri = wallpaper.pluginWallpaperVideoUri;
+      final uri = wallpaper.videoBackgroundUri;
       final video = wallpaper.wallpaperVideoFile;
       final image = wallpaper.wallpaper;
       if (uri != null)
@@ -173,6 +180,48 @@ class ArcScreensaver extends StatelessWidget {
       },
     );
   }
+}
+
+class _VideoFolderBackground extends StatefulWidget {
+  const _VideoFolderBackground({required this.options});
+
+  final VideoFolderOptions options;
+
+  @override
+  State<_VideoFolderBackground> createState() => _VideoFolderBackgroundState();
+}
+
+class _VideoFolderBackgroundState extends State<_VideoFolderBackground> {
+  final _rotation = VideoFolderRotation();
+
+  @override
+  void initState() {
+    super.initState();
+    _rotation.configure(widget.options);
+  }
+
+  @override
+  void didUpdateWidget(_VideoFolderBackground oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _rotation.configure(widget.options);
+  }
+
+  @override
+  void dispose() {
+    _rotation.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: _rotation,
+    builder: (context, child) {
+      final uri = _rotation.current;
+      return uri == null
+          ? const SizedBox.expand()
+          : WallpaperVideoBackground(key: ValueKey(uri), uri: uri);
+    },
+  );
 }
 
 class _UhdPaperBackground extends StatefulWidget {

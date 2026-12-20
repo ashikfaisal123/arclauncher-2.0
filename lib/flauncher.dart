@@ -902,7 +902,7 @@ class _FLauncherState extends State<FLauncher> with WidgetsBindingObserver {
   Widget _wallpaper(BuildContext context, WallpaperService wallpaperService) {
     final screenSize = MediaQuery.sizeOf(context);
     final dpr = MediaQuery.devicePixelRatioOf(context);
-    final pluginVideoUri = wallpaperService.pluginWallpaperVideoUri;
+    final pluginVideoUri = wallpaperService.videoBackgroundUri;
     if (pluginVideoUri != null) {
       return SizedBox(
         width: screenSize.width,

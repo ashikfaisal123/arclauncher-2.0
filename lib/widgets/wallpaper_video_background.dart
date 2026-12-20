@@ -64,15 +64,16 @@ class _WallpaperVideoBackgroundState extends State<WallpaperVideoBackground>
     final VideoPlayerController controller;
     final uri = widget.uri;
     if (uri != null) {
-      controller = VideoPlayerController.networkUrl(Uri.parse(uri));
+      final resource = Uri.parse(uri);
+      controller = resource.scheme == 'content'
+          ? VideoPlayerController.contentUri(resource)
+          : VideoPlayerController.networkUrl(resource);
     } else {
       controller = VideoPlayerController.file(widget.file!);
     }
     _controller = controller;
     controller.initialize().then((_) {
       if (!mounted || _controller != controller) {
-        _controller = null;
-        controller.dispose();
         return;
       }
       controller.setLooping(true);
