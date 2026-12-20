@@ -48,7 +48,7 @@ class LTvLauncherAboutDialog extends StatelessWidget {
         const Text(
           'Upstream: Arc Launcher, LTvLauncher and FLauncher.\n'
           'Icons: Arcticons. Icon Match: U²-Netp and ONNX Runtime Web.\n'
-          'Wallpaper sources: Unsplash, Openverse, Reddit and compatible providers.\n'
+          'Wallpaper sources: Unsplash, Openverse, Reddit, UHD Paper and compatible providers.\n'
           'TV design references: Projectivy Launcher and Diggz Xenon for Kodi.\n'
           'Full acknowledgments: github.com/ashikfaisal123/arclauncher-2.0',
         ),

@@ -70,6 +70,7 @@ class _LocalWallpaperRotationControlsState
       if (next || (mode != null && mode != 'off')) {
         await settings.setTimeBasedWallpaperEnabled(false);
         await settings.setOpenverseSlideshowEnabled(false);
+        await settings.setUhdPaperEnabled(false);
         await settings.setUnsplashSlideshowEnabled(false);
         await settings.setRedditWallpaperEnabled(false);
         await settings.setWallpaperProviderUuid(null);

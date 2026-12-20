@@ -489,6 +489,7 @@ class SettingsService extends ChangeNotifier {
   bool get timeBasedWallpaperEnabled => _sharedPreferences.getBool("time_based_wallpaper_enabled") ?? false;
 
   Future<void> setTimeBasedWallpaperEnabled(bool enabled) async {
+    if (enabled) await _sharedPreferences.setBool('uhdpaper_enabled', false);
     await _sharedPreferences.setBool("time_based_wallpaper_enabled", enabled);
     notifyListeners();
   }
@@ -534,6 +535,9 @@ class SettingsService extends ChangeNotifier {
     }
     if (keep != "openverse") {
       await _sharedPreferences.setBool("openverse_slideshow_enabled", false);
+    }
+    if (keep != "uhdpaper") {
+      await _sharedPreferences.setBool("uhdpaper_enabled", false);
     }
     if (keep != "plugins") {
       await _sharedPreferences.remove("wallpaper_provider_uuid");
@@ -590,6 +594,36 @@ class SettingsService extends ChangeNotifier {
     await _sharedPreferences.setString("openverse_query", query);
     notifyListeners();
   }
+
+  bool get uhdPaperEnabled => _sharedPreferences.getBool('uhdpaper_enabled') ?? false;
+  int get uhdPaperInterval => _sharedPreferences.getInt('uhdpaper_interval') ?? 60;
+  String get uhdPaperQuality => _sharedPreferences.getString('uhdpaper_quality') ?? '4k';
+  String get uhdPaperLabel => _sharedPreferences.getString('uhdpaper_label') ?? '4K-Wallpaper';
+  String get uhdPaperTopics => _sharedPreferences.getString('uhdpaper_topics') ?? 'nature,dark abstract';
+  bool get uhdPaperShuffle => _sharedPreferences.getBool('uhdpaper_shuffle') ?? true;
+  String? get uhdPaperTitle => _sharedPreferences.getString('uhdpaper_title');
+
+  Future<void> setUhdPaperEnabled(bool value) async {
+    if (value) {
+      await _disableOtherWallpaperSources(keep: 'uhdpaper');
+      await _sharedPreferences.setBool("time_based_wallpaper_enabled", false);
+    }
+    await _sharedPreferences.setBool('uhdpaper_enabled', value);
+    notifyListeners();
+  }
+
+  Future<void> setUhdPaperOptions({int? interval, String? quality, String? label,
+      String? topics, bool? shuffle}) async {
+    if (interval != null) await _sharedPreferences.setInt('uhdpaper_interval', interval);
+    if (quality != null) await _sharedPreferences.setString('uhdpaper_quality', quality);
+    if (label != null) await _sharedPreferences.setString('uhdpaper_label', label);
+    if (topics != null) await _sharedPreferences.setString('uhdpaper_topics', topics);
+    if (shuffle != null) await _sharedPreferences.setBool('uhdpaper_shuffle', shuffle);
+    notifyListeners();
+  }
+
+  Future<bool> setUhdPaperTitle(String title) =>
+      _sharedPreferences.setString('uhdpaper_title', title);
 
   /// Slideshow sources: search keywords, "topics:ID,ID" or "collections:ID,ID".
   /// Slideshow category keys (see slideshowSources) used from 6h to 18h, and the rest of the time.

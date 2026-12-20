@@ -151,7 +151,7 @@ class _FLauncherState extends State<FLauncher> with WidgetsBindingObserver {
             child: Consumer3<WallpaperService, SettingsService, WatchNextService>(
               builder: (_, wallpaperService, settingsService, watchNextService, __) {
                 final author = wallpaperService.slideshowAuthor;
-                final redditCredit = wallpaperService.redditWallpaperCredit;
+                final sourceCredit = wallpaperService.uhdPaperCredit ?? wallpaperService.redditWallpaperCredit;
                 final isBigPicture = !settingsService.compactHomeRows &&
                     settingsService.showWatchNextSection && settingsService.watchNextBigPictureMode;
                 final activeItem = isBigPicture ? watchNextService.activeHeroItem : null;
@@ -205,14 +205,14 @@ class _FLauncherState extends State<FLauncher> with WidgetsBindingObserver {
                             )
                           : const SizedBox.shrink(key: ValueKey('no_hero_bg')),
                     ),
-                    if (redditCredit != null && !hasHeroBackdrop)
+                    if (sourceCredit != null && !hasHeroBackdrop)
                       Positioned(
                         right: 24,
                         top: 64,
                         child: Material(
                           type: MaterialType.transparency,
                           child: Text(
-                            redditCredit,
+                            sourceCredit,
                             style: Theme.of(context).textTheme.bodySmall?.copyWith(
                               color: Colors.white70,
                               shadows: const [Shadow(blurRadius: 4)],

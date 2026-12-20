@@ -5,6 +5,7 @@ import 'package:arclauncher/widgets/settings/reddit_wallpaper_panel_page.dart';
 import 'package:arclauncher/widgets/settings/openverse_slideshow_panel_page.dart';
 import 'package:arclauncher/widgets/settings/unsplash_slideshow_panel_page.dart';
 import 'package:arclauncher/widgets/settings/wallpaper_providers_page.dart';
+import 'package:arclauncher/widgets/settings/uhd_paper_panel_page.dart';
 import 'package:flutter/material.dart';
 
 import 'package:arclauncher/l10n/app_localizations.dart';
@@ -56,6 +57,14 @@ class WallpaperSourcesPage extends StatelessWidget {
                     selected: settings.redditWallpaperEnabled,
                     routeName: RedditWallpaperPanelPage.routeName,
                     onActivate: () => settings.setRedditWallpaperEnabled(true),
+                  ),
+                  _sourceTile(
+                    context: context,
+                    icon: Icons.wallpaper_outlined,
+                    title: 'UHD Paper',
+                    selected: settings.uhdPaperEnabled,
+                    routeName: UhdPaperPanelPage.routeName,
+                    onActivate: () => settings.setUhdPaperEnabled(true),
                   ),
                   _sourceTile(
                     context: context,

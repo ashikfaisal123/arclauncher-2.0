@@ -12,7 +12,7 @@
 ## Data and companion projects
 
 - Weather data by [Open-Meteo](https://open-meteo.com/), licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). See **Weather data credits** in the app for the provider notice.
-- Wallpaper sources include [Unsplash](https://unsplash.com/), [Openverse](https://openverse.org/), [Reddit](https://www.reddit.com/), and compatible wallpaper providers. The ISO profile retains a [photo-by-photo source list](WALLPAPER-CREDITS.md). Content from optional feeds retains its own attribution and license.
+- Wallpaper sources include [Unsplash](https://unsplash.com/), [Openverse](https://openverse.org/), [Reddit](https://www.reddit.com/), [UHD Paper](https://www.uhdpaper.com/) via its public Blogger feed, and compatible wallpaper providers. The ISO profile retains a [photo-by-photo source list](WALLPAPER-CREDITS.md). Content from optional feeds retains its own attribution and license.
 - [Arc Icon Match](https://github.com/ashikfaisal123/arc-icon-match) uses [U²-Netp](https://github.com/xuebinqin/U-2-Net) and [ONNX Runtime Web](https://github.com/microsoft/onnxruntime). Its repository includes the model and runtime notices.
 - The companion Intel ISO uses [CapivaOS](https://sourceforge.net/projects/capivaos/), [LineageOS](https://lineageos.org/), the [PC device tree](https://github.com/mateusseiboth/android_device_pc_x86_64), [microG](https://microg.org/), [Mesa](https://mesa3d.org/), and [GNU GRUB](https://www.gnu.org/software/grub/). App and wallpaper additions are recorded in the ISO build profile.
 

@@ -28,6 +28,7 @@ import 'package:arclauncher/providers/reddit_slideshow.dart';
 import 'package:arclauncher/providers/settings_service.dart';
 import 'package:arclauncher/providers/unsplash_slideshow.dart';
 import 'package:arclauncher/providers/openverse_slideshow.dart';
+import 'package:arclauncher/providers/uhd_paper_feed.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart' show HSLColor;
 import 'package:flutter/foundation.dart' show listEquals;
@@ -91,6 +92,7 @@ class WallpaperService extends ChangeNotifier {
       !_settingsService.redditWallpaperEnabled &&
       !_settingsService.unsplashSlideshowEnabled &&
       !_settingsService.openverseSlideshowEnabled &&
+      !_settingsService.uhdPaperEnabled &&
       _settingsService.wallpaperProviderUuid == null;
 
   Future<void> _initLocalRotation(Directory directory) async {
@@ -165,6 +167,8 @@ class WallpaperService extends ChangeNotifier {
         await _advanceSlideshow();
       } else if (_settingsService.openverseSlideshowEnabled) {
         await _advanceOpenverse();
+      } else if (_settingsService.uhdPaperEnabled) {
+        await advanceUhdPaper();
       } else if (!_settingsService.timeBasedWallpaperEnabled) {
         await nextLocalWallpaper();
       }
@@ -345,6 +349,21 @@ class WallpaperService extends ChangeNotifier {
   );
 
   (bool, int, List<String>, String) _lastRedditConfig = (false, 0, [], '');
+  final _uhdPaper = UhdPaperFeed();
+  late File _uhdPaperFile;
+  Timer? _uhdPaperTimer;
+  bool _uhdPaperBusy = false;
+  int _uhdPaperGeneration = 0;
+  int _uhdPaperRevision = 0;
+  bool get uhdPaperBusy => _uhdPaperBusy;
+  String? get uhdPaperCredit => _initialized && _settingsService.uhdPaperEnabled &&
+      _uhdPaperFile.existsSync() ? 'UHD Paper' : null;
+  (bool, int, String, String, String, bool)? _lastUhdPaperConfig;
+  (bool, int, String, String, String, bool) get _uhdPaperConfig => (
+    _settingsService.uhdPaperEnabled, _settingsService.uhdPaperInterval,
+    _settingsService.uhdPaperLabel, _settingsService.uhdPaperTopics,
+    _settingsService.uhdPaperQuality, _settingsService.uhdPaperShuffle,
+  );
   (bool, int, List<String>, String) get _redditConfig => (
     _settingsService.redditWallpaperEnabled,
     _settingsService.redditIntervalMinutes,
@@ -353,6 +372,10 @@ class WallpaperService extends ChangeNotifier {
   );
 
   void _onSettingsChanged() {
+    if (_initialized && _uhdPaperConfig != _lastUhdPaperConfig) {
+      _updateUhdPaperState();
+      _updateWallpaper(force: true);
+    }
     if (_lastGradientUuid != _settingsService.gradientUuid) {
       _lastGradientUuid = _settingsService.gradientUuid;
       if (_initialized && _wallpaper == null) _updateWallpaper(force: true);
@@ -405,6 +428,7 @@ class WallpaperService extends ChangeNotifier {
     _openverseTimer?.cancel();
     _openverseTimer?.cancel();
     _redditTimer?.cancel();
+    _uhdPaperTimer?.cancel();
     _redditDebounce?.cancel();
     _pluginTimer?.cancel();
     super.dispose();
@@ -442,6 +466,7 @@ class WallpaperService extends ChangeNotifier {
     );
     _redditFile = newestCachedImage(_redditSlideshow.cacheDir);
     _pluginWallpaperFile = File("${directory.path}/wallpaper_plugin");
+    _uhdPaperFile = File("${directory.path}/wallpaper_uhdpaper");
     _initialized = true;
     await _initLocalRotation(directory);
     if (_canShowRotation &&
@@ -464,6 +489,67 @@ class WallpaperService extends ChangeNotifier {
     _updateOpenverseState();
     _updateRedditState();
     _updatePluginState();
+    _updateUhdPaperState();
+  }
+
+  void _updateUhdPaperState() {
+    final previous = _lastUhdPaperConfig;
+    final config = _uhdPaperConfig;
+    _lastUhdPaperConfig = config;
+    _uhdPaperGeneration++;
+    _uhdPaperTimer?.cancel();
+    final (enabled, minutes, _, _, _, _) = config;
+    if (!enabled) return;
+    final interval = Duration(minutes: minutes.clamp(5, 1440));
+    _uhdPaperTimer = Timer.periodic(interval, (_) => unawaited(advanceUhdPaper()));
+    if (previous != null || !_uhdPaperFile.existsSync() ||
+        DateTime.now().difference(_uhdPaperFile.lastModifiedSync()) >= interval) {
+      unawaited(advanceUhdPaper());
+    }
+  }
+
+  Future<bool> advanceUhdPaper() async {
+    if (!_initialized || _uhdPaperBusy || !_settingsService.uhdPaperEnabled) return false;
+    _uhdPaperBusy = true;
+    final generation = _uhdPaperGeneration;
+    final (_, _, label, topics, quality, shuffle) = _uhdPaperConfig;
+    final pending = File('${_uhdPaperFile.path}.pending');
+    notifyListeners();
+    try {
+      final queries = topics.split(',').map((item) => item.trim())
+          .where((item) => item.isNotEmpty).toSet().toList();
+      final result = await _uhdPaper.next(label: label, queries: queries, quality: quality, shuffle: shuffle);
+      if (result == null || !_initialized || generation != _uhdPaperGeneration) return false;
+      final buffer = await ui.ImmutableBuffer.fromUint8List(result.bytes);
+      try {
+        final image = await ui.ImageDescriptor.encoded(buffer);
+        image.dispose();
+      } finally {
+        buffer.dispose();
+      }
+      await pending.writeAsBytes(result.bytes, flush: true);
+      if (!_initialized || generation != _uhdPaperGeneration) return false;
+      pending.renameSync(_uhdPaperFile.path);
+      _uhdPaperRevision++;
+      _uhdPaper.markDisplayed(result.post);
+      await _settingsService.setUhdPaperTitle(result.post.title);
+      if (_initialized) _updateWallpaper(force: true);
+      return true;
+    } catch (error) {
+      debugPrint('UHD Paper wallpaper unavailable: $error');
+      return false;
+    } finally {
+      try {
+        if (pending.existsSync()) pending.deleteSync();
+      } on FileSystemException {
+        // The original wallpaper remains usable.
+      }
+      _uhdPaperBusy = false;
+      if (_initialized) {
+        notifyListeners();
+        if (generation != _uhdPaperGeneration) unawaited(advanceUhdPaper());
+      }
+    }
   }
 
   void _updateSlideshowState() {
@@ -631,6 +717,7 @@ class WallpaperService extends ChangeNotifier {
     if (_settingsService.unsplashSlideshowEnabled) return null;
     if (_settingsService.wallpaperProviderUuid != null) return null;
     if (_settingsService.openverseSlideshowEnabled) return null;
+    if (_settingsService.uhdPaperEnabled) return null;
 
     final isDay = isDayTime(DateTime.now());
     final enabled = _settingsService.timeBasedWallpaperEnabled;
@@ -702,6 +789,12 @@ class WallpaperService extends ChangeNotifier {
         openverseFile != null &&
         openverseFile.existsSync()) {
       newWallpaper = FileImage(openverseFile);
+    } else if (_settingsService.uhdPaperEnabled && _uhdPaperFile.existsSync()) {
+      newWallpaper = ResizeImage(
+        _RevisionFileImage(_uhdPaperFile, _uhdPaperRevision),
+        width: 3840,
+        allowUpscaling: false,
+      );
     } else if (videoFile != null) {
       newWallpaper = null;
     } else if (enabled) {
@@ -918,6 +1011,9 @@ class WallpaperService extends ChangeNotifier {
   }
 
   Future<void> _saveImage(File sourceFile, File targetFile) async {
+    if (_settingsService.uhdPaperEnabled) {
+      await _settingsService.setUhdPaperEnabled(false);
+    }
     if (_settingsService.redditWallpaperEnabled) {
       await _settingsService.setRedditWallpaperEnabled(false);
     }
@@ -936,6 +1032,9 @@ class WallpaperService extends ChangeNotifier {
   Future<void> _saveImageBytes(Uint8List imageBytes, File targetFile) async {
     if (imageBytes.isEmpty) {
       throw StateError('Unable to read the selected image');
+    }
+    if (_settingsService.uhdPaperEnabled) {
+      await _settingsService.setUhdPaperEnabled(false);
     }
 
     if (_settingsService.redditWallpaperEnabled) {
@@ -976,6 +1075,9 @@ class WallpaperService extends ChangeNotifier {
     if (pairedImage != null && await pairedImage.exists()) {
       await pairedImage.delete();
     }
+    if (_settingsService.uhdPaperEnabled) {
+      await _settingsService.setUhdPaperEnabled(false);
+    }
 
     if (_settingsService.redditWallpaperEnabled) {
       await _settingsService.setRedditWallpaperEnabled(false);
@@ -996,6 +1098,9 @@ class WallpaperService extends ChangeNotifier {
   }
 
   Future<void> setGradient(FLauncherGradient fLauncherGradient) async {
+    if (_settingsService.uhdPaperEnabled) {
+      await _settingsService.setUhdPaperEnabled(false);
+    }
     await cleanImageWallpaperFiles();
     await cleanVideoWallpaperFiles();
 
