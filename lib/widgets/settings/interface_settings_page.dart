@@ -116,24 +116,22 @@ Future<void> _chooseRenderingResolution(BuildContext context) async {
         Padding(
           padding: const EdgeInsets.fromLTRB(24, 0, 24, 10),
           child: Text(
-            'Current display mode: ${status['width']} × ${status['height']}\n'
-            'This preference applies while Arc is on screen.',
+            'Arc renders at ${status['renderWidth']} × ${status['renderHeight']}.\n'
+            'Display output: ${status['width']} × ${status['height']}.\n'
+            'Arc scales its interface to fit the connected display.',
           ),
         ),
-        for (final (height, label, available) in [
-          (0, 'Auto · Android default', true),
-          (1080, '1080p · 1920 × 1080', status['supports1080p'] == true),
-          (2160, '4K UHD · 3840 × 2160', status['supports2160p'] == true),
+        for (final (height, label) in [
+          (0, 'Auto · Match Android window'),
+          (1080, '1080p · 1920 × 1080'),
+          (2160, '4K UHD · 3840 × 2160'),
         ])
           FocusableSettingsTile(
-            autofocus: available && (height == selected ||
-                (height == 0 && selected == 2160 && status['supports2160p'] != true) ||
-                (height == 0 && selected == 1080 && status['supports1080p'] != true)),
+            autofocus: height == selected,
             leading: Icon(height == selected ? Icons.radio_button_checked : Icons.radio_button_unchecked),
             frameLeading: false,
             title: Text(label),
-            subtitle: available ? null : const Text('Unavailable on this display'),
-            onPressed: available ? () => Navigator.of(dialogContext).pop(height) : null,
+            onPressed: () => Navigator.of(dialogContext).pop(height),
           ),
       ],
     ),
@@ -142,7 +140,7 @@ Future<void> _chooseRenderingResolution(BuildContext context) async {
   final applied = await channel.invokeMethod<bool>('arcSetLauncherResolution', choice);
   if (applied != true && context.mounted) {
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('The connected display no longer offers that mode.')),
+      const SnackBar(content: Text('Arc could not apply this rendering mode.')),
     );
   }
 }

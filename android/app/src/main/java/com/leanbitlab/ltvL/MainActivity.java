@@ -148,6 +148,7 @@ public class MainActivity extends FlutterActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        launcherResolution = new LauncherResolution(this, this::sendLauncherScale);
         clockChangeReceiver = new BroadcastReceiver() {
             @Override
             public void onReceive(Context context, Intent intent) {
@@ -173,6 +174,11 @@ public class MainActivity extends FlutterActivity {
 
     private InstalledWidgetHost installedWidgets;
     private LauncherResolution launcherResolution;
+    private EventChannel.EventSink launcherScaleEvents;
+
+    private void sendLauncherScale(double scale) {
+        if (launcherScaleEvents != null) launcherScaleEvents.success(scale);
+    }
     private static final String STARTUP_APP = "startup_app";
     private static final String STARTUP_BOOT = "startup_boot";
 
@@ -200,12 +206,9 @@ public class MainActivity extends FlutterActivity {
 
     @Override protected void onStart() {
         super.onStart();
-        if (launcherResolution == null) launcherResolution = new LauncherResolution(this);
-        launcherResolution.start();
         if(installedWidgets!=null) installedWidgets.start();
     }
     @Override protected void onStop() {
-        if (launcherResolution != null) launcherResolution.stop();
         if(installedWidgets!=null) installedWidgets.stop();
         super.onStop();
     }
@@ -219,6 +222,17 @@ public class MainActivity extends FlutterActivity {
         themedBanners = new ThemedAppBanner(getApplicationContext());
 
         BinaryMessenger messenger = flutterEngine.getDartExecutor().getBinaryMessenger();
+        new EventChannel(messenger, "local.minipc.arc/launcher-scale")
+                .setStreamHandler(new EventChannel.StreamHandler() {
+                    @Override public void onListen(Object arguments, EventChannel.EventSink events) {
+                        launcherScaleEvents = events;
+                        sendLauncherScale(launcherResolution == null ? 1 : launcherResolution.scale());
+                    }
+
+                    @Override public void onCancel(Object arguments) {
+                        launcherScaleEvents = null;
+                    }
+                });
         new EventChannel(messenger, "local.minipc.arc/widget-providers")
                 .setStreamHandler(installedWidgets);
 

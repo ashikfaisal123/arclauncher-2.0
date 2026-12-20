@@ -3,91 +3,78 @@ package com.omeda.arc;
 import android.app.Activity;
 import android.content.Context;
 import android.content.SharedPreferences;
-import android.hardware.display.DisplayManager;
-import android.os.Handler;
-import android.os.Looper;
 import android.view.Display;
+import android.view.Gravity;
+import android.widget.FrameLayout;
 
 import java.util.Map;
+import java.util.function.DoubleConsumer;
 
-final class LauncherResolution implements DisplayManager.DisplayListener {
+import io.flutter.embedding.android.FlutterView;
+
+final class LauncherResolution {
     private static final String KEY = "height";
     private final Activity activity;
-    private final DisplayManager displays;
     private final SharedPreferences preferences;
-    private boolean listening;
+    private final FrameLayout viewport;
+    private final FlutterView surface;
+    private final DoubleConsumer onScaleChanged;
 
-    LauncherResolution(Activity activity) {
+    LauncherResolution(Activity activity, DoubleConsumer onScaleChanged) {
         this.activity = activity;
-        displays = activity.getSystemService(DisplayManager.class);
+        this.onScaleChanged = onScaleChanged;
         preferences = activity.getSharedPreferences("arc_resolution", Context.MODE_PRIVATE);
-    }
-
-    void start() {
-        if (!listening) {
-            displays.registerDisplayListener(this, new Handler(Looper.getMainLooper()));
-            listening = true;
-        }
+        viewport = activity.findViewById(android.R.id.content);
+        surface = (FlutterView) viewport.getChildAt(0);
+        surface.setPivotX(0);
+        surface.setPivotY(0);
+        viewport.addOnLayoutChangeListener((view, left, top, right, bottom,
+                oldLeft, oldTop, oldRight, oldBottom) -> apply());
         apply();
     }
 
-    void stop() {
-        if (listening) displays.unregisterDisplayListener(this);
-        listening = false;
-    }
-
+    @SuppressWarnings("deprecation")
     Map<String, Object> status() {
-        Display display = display();
-        Display.Mode active = display.getMode();
+        Display.Mode output = activity.getWindowManager().getDefaultDisplay().getMode();
         return Map.of("selected", preferences.getInt(KEY, 0),
-                "width", active.getPhysicalWidth(), "height", active.getPhysicalHeight(),
-                "supports1080p", findMode(display, 1080) != 0,
-                "supports2160p", findMode(display, 2160) != 0);
+                "width", output.getPhysicalWidth(), "height", output.getPhysicalHeight(),
+                "renderWidth", surface.getWidth(), "renderHeight", surface.getHeight());
     }
 
     boolean set(int height) {
         if (height != 0 && height != 1080 && height != 2160) return false;
-        if (height != 0 && findMode(display(), height) == 0) return false;
         preferences.edit().putInt(KEY, height).apply();
         apply();
         return true;
     }
 
-    @SuppressWarnings("deprecation")
-    private Display display() {
-        return activity.getWindowManager().getDefaultDisplay();
+    double scale() {
+        return surface.getScaleX();
     }
 
     private void apply() {
-        int preferred = findMode(display(), preferences.getInt(KEY, 0));
-        var window = activity.getWindow();
-        var attributes = window.getAttributes();
-        if (attributes.preferredDisplayModeId == preferred) return;
-        attributes.preferredDisplayModeId = preferred;
-        window.setAttributes(attributes);
-    }
-
-    private static int findMode(Display display, int height) {
-        if (height == 0) return 0;
-        int width = height == 1080 ? 1920 : 3840;
-        Display.Mode active = display.getMode();
-        Display.Mode best = null;
-        float bestDistance = Float.MAX_VALUE;
-        for (Display.Mode mode : display.getSupportedModes()) {
-            if (mode.getPhysicalWidth() != width || mode.getPhysicalHeight() != height) continue;
-            if (mode.getModeId() == active.getModeId()) return mode.getModeId();
-            float distance = Math.abs(mode.getRefreshRate() - active.getRefreshRate());
-            if (distance < bestDistance) {
-                best = mode;
-                bestDistance = distance;
-            }
+        int height = preferences.getInt(KEY, 0);
+        boolean automatic = height != 1080 && height != 2160;
+        int width = height * 16 / 9;
+        int layoutWidth = automatic ? FrameLayout.LayoutParams.MATCH_PARENT : width;
+        int layoutHeight = automatic ? FrameLayout.LayoutParams.MATCH_PARENT : height;
+        FrameLayout.LayoutParams existing = (FrameLayout.LayoutParams) surface.getLayoutParams();
+        if (existing.width != layoutWidth || existing.height != layoutHeight) {
+            surface.setLayoutParams(new FrameLayout.LayoutParams(
+                    layoutWidth, layoutHeight, Gravity.TOP | Gravity.LEFT));
         }
-        return best == null ? 0 : best.getModeId();
-    }
 
-    @Override public void onDisplayAdded(int id) { apply(); }
-    @Override public void onDisplayRemoved(int id) { apply(); }
-    @Override public void onDisplayChanged(int id) {
-        if (id == display().getDisplayId()) apply();
+        // Flutter renders at the selected size. Android composites that surface into the
+        // real window and maps pointer input back through the inverse transform.
+        int windowWidth = viewport.getWidth();
+        int windowHeight = viewport.getHeight();
+        boolean fit = !automatic && windowWidth > 0 && windowHeight > 0;
+        float scale = fit ? Math.min((float) windowWidth / width, (float) windowHeight / height) : 1;
+        boolean changed = scale != surface.getScaleX();
+        surface.setScaleX(scale);
+        surface.setScaleY(scale);
+        surface.setTranslationX(fit ? (windowWidth - width * scale) / 2 : 0);
+        surface.setTranslationY(fit ? (windowHeight - height * scale) / 2 : 0);
+        if (changed) onScaleChanged.accept(scale);
     }
 }
