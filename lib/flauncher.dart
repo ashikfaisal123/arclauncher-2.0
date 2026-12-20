@@ -104,23 +104,39 @@ class _FLauncherState extends State<FLauncher> with WidgetsBindingObserver {
     if (!apps.initialized) return;
     unawaited(Navigator.of(context, rootNavigator: true).push<void>(
       MaterialPageRoute(
-        builder: (context) => Scaffold(
-          backgroundColor: const Color(0xFF12151D),
-          appBar: AppBar(title: const Text('All apps')),
-          body: Consumer<AppsService>(
-            builder: (context, service, _) {
-              final visible = service.applications.where((app) => !app.hidden).toList();
-              final category = Category.withApplications(name: 'All apps', applications: visible);
-              return SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(24, 10, 24, 28),
-                child: AppsGrid(
-                  category: category,
-                  applications: visible,
-                  showCategoryActions: false,
-                ),
-              );
-            },
-          ),
+        builder: (context) => Stack(
+          fit: StackFit.expand,
+          children: [
+            Consumer<WallpaperService>(
+              builder: (context, wallpaper, _) => AnimatedSwitcher(
+                duration: const Duration(milliseconds: 1500),
+                child: _wallpaper(context, wallpaper),
+              ),
+            ),
+            const ColoredBox(color: Color(0x38000000)),
+            Scaffold(
+              backgroundColor: Colors.transparent,
+              appBar: AppBar(
+                title: const Text('All apps'),
+                backgroundColor: const Color(0x44000000),
+                foregroundColor: Colors.white,
+              ),
+              body: Consumer<AppsService>(
+                builder: (context, service, _) {
+                  final visible = service.applications.where((app) => !app.hidden).toList();
+                  final category = Category.withApplications(name: 'All apps', applications: visible);
+                  return SingleChildScrollView(
+                    padding: const EdgeInsets.fromLTRB(24, 10, 24, 28),
+                    child: AppsGrid(
+                      category: category,
+                      applications: visible,
+                      showCategoryActions: false,
+                    ),
+                  );
+                },
+              ),
+            ),
+          ],
         ),
       ),
     ));
