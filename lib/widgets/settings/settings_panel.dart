@@ -129,6 +129,8 @@ class _SettingsPanelState extends State<SettingsPanel> {
                       return _FastPageRoute(builder: (_) => const OpenverseSlideshowPanelPage());
                     case UhdPaperPanelPage.routeName:
                       return _FastPageRoute(builder: (_) => const UhdPaperPanelPage());
+                    case UhdPaperPanelPage.saverRouteName:
+                      return _FastPageRoute(builder: (_) => const UhdPaperPanelPage(screensaver: true));
                     case RedditWallpaperPanelPage.routeName:
                       return _FastPageRoute(builder: (_) => const RedditWallpaperPanelPage());
                     case RedditSubredditsPanelPage.routeName:

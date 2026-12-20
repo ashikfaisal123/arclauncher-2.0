@@ -602,6 +602,20 @@ class SettingsService extends ChangeNotifier {
   String get uhdPaperTopics => _sharedPreferences.getString('uhdpaper_topics') ?? 'nature,dark abstract';
   bool get uhdPaperShuffle => _sharedPreferences.getBool('uhdpaper_shuffle') ?? true;
   String? get uhdPaperTitle => _sharedPreferences.getString('uhdpaper_title');
+  static const uhdPaperSaverBackground = 'UHD Paper';
+
+  ({int interval, String quality, String label, String topics, bool shuffle}) uhdPaperOptions({
+    bool screensaver = false,
+  }) => screensaver
+      ? (
+          interval: _sharedPreferences.getInt('uhdpaper_saver_interval') ?? 5,
+          quality: _sharedPreferences.getString('uhdpaper_saver_quality') ?? '4k',
+          label: _sharedPreferences.getString('uhdpaper_saver_label') ?? '4K-Wallpaper',
+          topics: _sharedPreferences.getString('uhdpaper_saver_topics') ?? 'nature,dark abstract',
+          shuffle: _sharedPreferences.getBool('uhdpaper_saver_shuffle') ?? true,
+        )
+      : (interval: uhdPaperInterval, quality: uhdPaperQuality, label: uhdPaperLabel,
+          topics: uhdPaperTopics, shuffle: uhdPaperShuffle);
 
   Future<void> setUhdPaperEnabled(bool value) async {
     if (value) {
@@ -612,13 +626,14 @@ class SettingsService extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> setUhdPaperOptions({int? interval, String? quality, String? label,
+  Future<void> setUhdPaperOptions({bool screensaver = false, int? interval, String? quality, String? label,
       String? topics, bool? shuffle}) async {
-    if (interval != null) await _sharedPreferences.setInt('uhdpaper_interval', interval);
-    if (quality != null) await _sharedPreferences.setString('uhdpaper_quality', quality);
-    if (label != null) await _sharedPreferences.setString('uhdpaper_label', label);
-    if (topics != null) await _sharedPreferences.setString('uhdpaper_topics', topics);
-    if (shuffle != null) await _sharedPreferences.setBool('uhdpaper_shuffle', shuffle);
+    final prefix = screensaver ? 'uhdpaper_saver_' : 'uhdpaper_';
+    if (interval != null) await _sharedPreferences.setInt('${prefix}interval', interval);
+    if (quality != null) await _sharedPreferences.setString('${prefix}quality', quality);
+    if (label != null) await _sharedPreferences.setString('${prefix}label', label);
+    if (topics != null) await _sharedPreferences.setString('${prefix}topics', topics);
+    if (shuffle != null) await _sharedPreferences.setBool('${prefix}shuffle', shuffle);
     notifyListeners();
   }
 

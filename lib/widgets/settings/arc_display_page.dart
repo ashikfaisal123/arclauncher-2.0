@@ -14,6 +14,7 @@ import '../home_widgets.dart';
 import 'accent_color_page.dart';
 import 'focusable_settings_tile.dart';
 import 'screensaver_clock_style_page.dart';
+import 'uhd_paper_panel_page.dart';
 import 'settings_theme.dart';
 
 class ArcDisplayPage extends StatelessWidget {
@@ -139,9 +140,15 @@ class ArcDisplayPage extends StatelessWidget {
           _choice(
             'Background',
             settings.arcSaverBackground,
-            ['Wallpaper', 'Black', 'Photo or GIF', 'Slideshow', 'Video'],
+            ['Wallpaper', 'Black', 'Photo or GIF', 'Slideshow', 'Video', SettingsService.uhdPaperSaverBackground],
             settings.setArcSaverBackground,
           ),
+          if (settings.arcSaverBackground == SettingsService.uhdPaperSaverBackground)
+            FocusableSettingsTile(
+              title: const Text('UHD Paper settings'),
+              showChevron: true,
+              onPressed: () => Navigator.of(context).pushNamed(UhdPaperPanelPage.saverRouteName),
+            ),
           FocusableSettingsTile(
             title: const Text('Choose photo or animation'),
             onPressed: () => ArcScreensaver.selectMedia(context, video: false),

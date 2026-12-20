@@ -29,6 +29,7 @@ import 'package:arclauncher/providers/settings_service.dart';
 import 'package:arclauncher/providers/brightness_service.dart';
 import 'package:arclauncher/providers/wallpaper_service.dart';
 import 'package:arclauncher/providers/watch_next_service.dart';
+import 'package:arclauncher/providers/uhd_paper_screensaver.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -54,6 +55,7 @@ Future<void> main() async {
         ChangeNotifierProvider(
             create: (_) => SettingsService(sharedPreferences),
             lazy: false),
+        ChangeNotifierProvider(create: (context) => UhdPaperScreensaver(context.read<SettingsService>())),
         ChangeNotifierProvider(create: (_) => AppsService(fLauncherChannel, fLauncherDatabase)),
         ChangeNotifierProvider(create: (_) => LauncherState()),
         ChangeNotifierProvider(create: (_) => NetworkService(fLauncherChannel)),

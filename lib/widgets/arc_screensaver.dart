@@ -8,6 +8,7 @@ import 'package:provider/provider.dart';
 
 import '../flauncher_channel.dart';
 import '../providers/settings_service.dart';
+import '../providers/uhd_paper_screensaver.dart';
 import '../providers/wallpaper_service.dart';
 import 'home_widgets.dart';
 import 'launcher_alternative_view.dart';
@@ -20,12 +21,14 @@ class ArcScreensaver extends StatelessWidget {
   static Future<void> show(BuildContext context) {
     final settings = context.read<SettingsService>();
     final wallpaper = context.read<WallpaperService>();
+    final uhdPaper = context.read<UhdPaperScreensaver>();
     return Navigator.of(context, rootNavigator: true).push<void>(
       MaterialPageRoute(
         builder: (_) => MultiProvider(
           providers: [
             ChangeNotifierProvider.value(value: settings),
             ChangeNotifierProvider.value(value: wallpaper),
+            ChangeNotifierProvider.value(value: uhdPaper),
           ],
           child: const ArcScreensaver(),
         ),
@@ -127,6 +130,12 @@ class ArcScreensaver extends StatelessWidget {
 
   Widget _background(BuildContext context, String mode) {
     if (mode == 'Black') return const SizedBox.expand();
+    if (mode == SettingsService.uhdPaperSaverBackground) {
+      final interval = context.select<SettingsService, int>(
+        (settings) => settings.uhdPaperOptions(screensaver: true).interval,
+      );
+      return _UhdPaperBackground(key: ValueKey(interval), minutes: interval);
+    }
     if (mode == 'Slideshow') {
       final seconds = context.watch<SettingsService>().arcSaverSlideSeconds;
       return _SaverSlideshow(key: ValueKey(seconds), seconds: seconds);
@@ -162,6 +171,57 @@ class ArcScreensaver extends StatelessWidget {
                 errorBuilder: (_, _, _) => const SizedBox.expand(),
               );
       },
+    );
+  }
+}
+
+class _UhdPaperBackground extends StatefulWidget {
+  const _UhdPaperBackground({super.key, required this.minutes});
+  final int minutes;
+
+  @override
+  State<_UhdPaperBackground> createState() => _UhdPaperBackgroundState();
+}
+
+class _UhdPaperBackgroundState extends State<_UhdPaperBackground> {
+  late final Timer _rotation;
+
+  @override
+  void initState() {
+    super.initState();
+    final source = context.read<UhdPaperScreensaver>();
+    // Start after the route has built, since prepare can notify other listeners.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(source.prepare());
+    });
+    _rotation = Timer.periodic(Duration(minutes: widget.minutes.clamp(1, 1440)),
+        (_) => unawaited(source.next()));
+  }
+
+  @override
+  void dispose() {
+    _rotation.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final image = context.select<UhdPaperScreensaver, ImageProvider?>((source) => source.image);
+    return AnimatedSwitcher(
+      duration: const Duration(milliseconds: 600),
+      layoutBuilder: (current, previous) => Stack(
+        fit: StackFit.expand,
+        children: [...previous, if (current != null) current],
+      ),
+      child: image == null
+          ? const SizedBox.expand()
+          : Image(
+              key: ObjectKey(image),
+              image: image,
+              fit: BoxFit.cover,
+              gaplessPlayback: true,
+              errorBuilder: (_, _, _) => const SizedBox.expand(),
+            ),
     );
   }
 }

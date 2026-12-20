@@ -38,12 +38,14 @@ final class LauncherResolution {
         String script = """
                 wm=/system/bin/wm
                 sizes=$("$wm" size) || exit 1
-                previous=$(printf '%s\\n' "$sizes" | sed -n 's/^Override size: //p')
+                densities=$("$wm" density) || exit 1
+                previous_size=$(printf '%s\\n' "$sizes" | sed -n 's/^Override size: //p')
+                previous_density=$(printf '%s\\n' "$densities" | sed -n 's/^Override density: //p')
+                physical=$(printf '%s\\n' "$sizes" | sed -n 's/^Physical size: //p')
+                base_density=$(printf '%s\\n' "$densities" | sed -n 's/^Physical density: //p')
                 density=reset
                 if [ "$1" != reset ]; then
-                    physical=$(printf '%s\\n' "$sizes" | sed -n 's/^Physical size: //p')
                     base_height=${physical#*x}
-                    base_density=$("$wm" density | sed -n 's/^Physical density: //p')
                     case "$base_height:$base_density" in
                         *[!0-9:]*|:*|*:) exit 1 ;;
                     esac
@@ -51,10 +53,23 @@ final class LauncherResolution {
                     density=$(( (base_density * $2 + base_height / 2) / base_height ))
                 fi
                 "$wm" size "$1" || exit 1
-                if ! "$wm" density "$density"; then
-                    "$wm" size "${previous:-reset}"
-                    exit 1
+                if "$wm" density "$density"; then
+                    actual_size=$("$wm" size | sed -n 's/^Override size: //p')
+                    actual_density=$("$wm" density | sed -n 's/^Override density: //p')
+                    expected_size=$1
+                    expected_density=$density
+                    if [ "$1" = reset ]; then
+                        expected_size=$physical
+                        expected_density=$base_density
+                    fi
+                    if [ "${actual_size:-$physical}" = "$expected_size" ] &&
+                       [ "${actual_density:-$base_density}" = "$expected_density" ]; then
+                        exit 0
+                    fi
                 fi
+                "$wm" size "${previous_size:-reset}"
+                "$wm" density "${previous_density:-reset}"
+                exit 1
                 """;
         Process command = null;
         try {

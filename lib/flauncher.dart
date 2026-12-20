@@ -151,7 +151,7 @@ class _FLauncherState extends State<FLauncher> with WidgetsBindingObserver {
             child: Consumer3<WallpaperService, SettingsService, WatchNextService>(
               builder: (_, wallpaperService, settingsService, watchNextService, __) {
                 final author = wallpaperService.slideshowAuthor;
-                final sourceCredit = wallpaperService.uhdPaperCredit ?? wallpaperService.redditWallpaperCredit;
+                final sourceCredit = wallpaperService.redditWallpaperCredit;
                 final isBigPicture = !settingsService.compactHomeRows &&
                     settingsService.showWatchNextSection && settingsService.watchNextBigPictureMode;
                 final activeItem = isBigPicture ? watchNextService.activeHeroItem : null;

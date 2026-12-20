@@ -356,8 +356,6 @@ class WallpaperService extends ChangeNotifier {
   int _uhdPaperGeneration = 0;
   int _uhdPaperRevision = 0;
   bool get uhdPaperBusy => _uhdPaperBusy;
-  String? get uhdPaperCredit => _initialized && _settingsService.uhdPaperEnabled &&
-      _uhdPaperFile.existsSync() ? 'UHD Paper' : null;
   (bool, int, String, String, String, bool)? _lastUhdPaperConfig;
   (bool, int, String, String, String, bool) get _uhdPaperConfig => (
     _settingsService.uhdPaperEnabled, _settingsService.uhdPaperInterval,
