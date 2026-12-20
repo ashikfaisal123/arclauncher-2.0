@@ -1,0 +1,217 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:provider/provider.dart';
+
+import '../flauncher_channel.dart';
+import '../providers/settings_service.dart';
+import '../providers/wallpaper_service.dart';
+import 'home_widgets.dart';
+import 'launcher_alternative_view.dart';
+import 'tv_media_picker.dart';
+import 'wallpaper_video_background.dart';
+
+class ArcScreensaver extends StatelessWidget {
+  const ArcScreensaver({super.key});
+
+  static Future<void> show(BuildContext context) {
+    final settings = context.read<SettingsService>();
+    final wallpaper = context.read<WallpaperService>();
+    return Navigator.of(context, rootNavigator: true).push<void>(
+      MaterialPageRoute(
+        builder: (_) => MultiProvider(
+          providers: [
+            ChangeNotifierProvider.value(value: settings),
+            ChangeNotifierProvider.value(value: wallpaper),
+          ],
+          child: const ArcScreensaver(),
+        ),
+      ),
+    );
+  }
+
+  static Future<File> _mediaFile(bool video) async {
+    final directory = await getApplicationSupportDirectory();
+    return File('${directory.path}/arc_saver_${video ? "video" : "image"}');
+  }
+
+  static Future<void> selectMedia(
+    BuildContext context, {
+    required bool video,
+  }) async {
+    final settings = context.read<SettingsService>();
+    final media = await TvMediaPicker.show(
+      context,
+      mode: video ? TvMediaPickerMode.video : TvMediaPickerMode.image,
+    );
+    if (media == null) return;
+    final file = await _mediaFile(video);
+    final pending = File('${file.path}.pending');
+    try {
+      if (media.path case final path? when await File(path).exists()) {
+        await File(path).copy(pending.path);
+      } else if (!video) {
+        final bytes = await FLauncherChannel().loadContentUriImage(media.uri);
+        if (bytes.isEmpty) throw const FileSystemException('Empty image');
+        await pending.writeAsBytes(bytes, flush: true);
+      } else {
+        throw const FileSystemException('Cannot read video');
+      }
+      await pending.rename(file.path);
+      await settings.setArcSaverBackground(video ? 'Video' : 'Photo or GIF');
+    } on FileSystemException {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not read the screensaver file.')),
+        );
+      }
+    } finally {
+      if (await pending.exists()) await pending.delete();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final settings = context.watch<SettingsService>();
+    return Scaffold(
+      backgroundColor: Colors.black,
+      body: Focus(
+        autofocus: true,
+        onKeyEvent: (_, event) {
+          // Ignore the release of the key used to start the preview.
+          if (event is KeyDownEvent) {
+            Navigator.of(context).pop();
+            return KeyEventResult.handled;
+          }
+          return KeyEventResult.ignored;
+        },
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () => Navigator.of(context).pop(),
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              _background(context, settings.arcSaverBackground),
+              ColoredBox(
+                color: Colors.black.withValues(
+                  alpha: settings.arcSaverDim / 100,
+                ),
+              ),
+              if (settings.arcSaverClock)
+                const Center(child: AlternativeLauncherView()),
+              if (settings.arcSaverWeather)
+                Positioned(
+                  bottom: 36,
+                  left: 32,
+                  right: 32,
+                  child: Align(
+                    alignment: Alignment.bottomRight,
+                    child: SizedBox(
+                      width: settings.arcSaverHourlyWeather ? 460 : 345,
+                      child: ScreensaverWeather(
+                        hourly: settings.arcSaverHourlyWeather,
+                        animate: settings.arcSaverWeatherAnimation,
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _background(BuildContext context, String mode) {
+    if (mode == 'Black') return const SizedBox.expand();
+    if (mode == 'Slideshow') {
+      final seconds = context.watch<SettingsService>().arcSaverSlideSeconds;
+      return _SaverSlideshow(key: ValueKey(seconds), seconds: seconds);
+    }
+    if (mode == 'Wallpaper') {
+      final wallpaper = context.watch<WallpaperService>();
+      final uri = wallpaper.pluginWallpaperVideoUri;
+      final video = wallpaper.wallpaperVideoFile;
+      final image = wallpaper.wallpaper;
+      if (uri != null)
+        return WallpaperVideoBackground(key: ValueKey(uri), uri: uri);
+      if (video != null)
+        return WallpaperVideoBackground(
+          key: ValueKey(wallpaper.wallpaperRevision),
+          file: video,
+        );
+      if (image != null) return Image(image: image, fit: BoxFit.cover);
+      return DecoratedBox(
+        decoration: BoxDecoration(gradient: wallpaper.gradient.gradient),
+      );
+    }
+    final video = mode == 'Video';
+    return FutureBuilder<File>(
+      future: _mediaFile(video),
+      builder: (context, snapshot) {
+        final file = snapshot.data;
+        if (file == null || !file.existsSync()) return const SizedBox.expand();
+        return video
+            ? WallpaperVideoBackground(file: file)
+            : Image.file(
+                file,
+                fit: BoxFit.cover,
+                errorBuilder: (_, _, _) => const SizedBox.expand(),
+              );
+      },
+    );
+  }
+}
+
+class _SaverSlideshow extends StatefulWidget {
+  const _SaverSlideshow({super.key, required this.seconds});
+
+  final int seconds;
+
+  @override
+  State<_SaverSlideshow> createState() => _SaverSlideshowState();
+}
+
+class _SaverSlideshowState extends State<_SaverSlideshow> {
+  late final Future<List<String>> _photos = screensaverPhotoPaths();
+  Timer? _timer;
+  int _frame = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _timer = Timer.periodic(Duration(seconds: widget.seconds), (_) {
+      setState(() => _frame++);
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<List<String>>(
+    future: _photos,
+    builder: (context, snapshot) {
+      final files = snapshot.data;
+      if (files == null || files.isEmpty) return const SizedBox.expand();
+      final path = files[_frame % files.length];
+      return AnimatedSwitcher(
+        duration: const Duration(milliseconds: 600),
+        child: SizedBox.expand(
+          key: ValueKey(path),
+          child: Image.file(
+            File(path),
+            fit: BoxFit.cover,
+            errorBuilder: (_, _, _) => const SizedBox.expand(),
+          ),
+        ),
+      );
+    },
+  );
+}

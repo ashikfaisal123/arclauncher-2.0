@@ -1,0 +1,465 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:provider/provider.dart';
+
+import '../../flauncher_channel.dart';
+import '../../models/home_icon_style.dart';
+import '../../providers/settings_service.dart';
+import '../../providers/wallpaper_service.dart';
+import '../arc_screensaver.dart';
+import '../classic_home_icon.dart';
+import '../home_styled_icon.dart';
+import '../home_widgets.dart';
+
+import 'accent_color_page.dart';
+import 'focusable_settings_tile.dart';
+import 'screensaver_clock_style_page.dart';
+import 'settings_theme.dart';
+
+class ArcDisplayPage extends StatelessWidget {
+  static const iconsRoute = 'arc_home_icons';
+  static const wallpaperRoute = 'arc_live_wallpaper';
+  static const saverRoute = 'arc_screensaver';
+  final String section;
+
+  const ArcDisplayPage(this.section, {super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final settings = context.watch<SettingsService>();
+    final (title, tiles) = switch (section) {
+      iconsRoute => (
+        'Home icons',
+        <Widget>[
+          _choice(
+            'Icon pack',
+            settings.homeIconPack,
+            HomeIconPack.values,
+            settings.setHomeIconPack,
+            label: (value) => value.label,
+            autofocus: true,
+          ),
+          _choice(
+            'Launcher theme',
+            settings.useXenonTheme,
+            [false, true],
+            settings.setUseXenonTheme,
+            label: (value) => value ? 'Xenon Neon' : 'Arc',
+          ),
+          _choice(
+            'Icon size',
+            settings.homeIconStyle.iconSize,
+            [70, 80, 90, 100, 110, 120, 130],
+            settings.setHomeIconSize,
+            label: (value) => '$value%',
+            adjustable: true,
+          ),
+          if (settings.homeIconPack != HomeIconPack.original) _choice(
+            'Border thickness',
+            settings.homeIconStyle.borderThickness,
+            [0.0, 0.5, 1.0, 1.5, 2.0, 2.5, 3.0],
+            settings.setHomeIconBorderThickness,
+            label: (value) => value == 0 ? 'Off' : '$value dp',
+            adjustable: true,
+          ),
+          if (settings.homeIconPack != HomeIconPack.original) _choice(
+            'Glow intensity',
+            settings.homeIconStyle.glowIntensity,
+            [0, 25, 50, 75, 100],
+            settings.setHomeIconGlowIntensity,
+            label: (value) => value == 0 ? 'Off' : '$value%',
+            adjustable: true,
+          ),
+          if (settings.homeIconPack == HomeIconPack.classic)
+            for (final target in ClassicIconColorTarget.values)
+              _classicColorTile(context, settings, target),
+          if (settings.homeIconPack.isStyled) ...[
+            _choice(
+              'Color palette',
+              settings.homeIconPalette,
+              HomeIconPalette.values,
+              settings.setHomeIconPalette,
+              label: (value) => value.label,
+            ),
+            if (settings.homeIconPack.isGlass)
+              _choice(
+                'Glass opacity',
+                settings.homeGlassDensity,
+                [15, 30, 45, 60, 75],
+                settings.setHomeGlassDensity,
+                label: (value) => '$value%',
+              ),
+          ],
+          _choice(
+            'Icon opacity',
+            settings.homeIconOpacity,
+            [100, 90, 80, 70, 60, 50, 40, 30, 20, 10, 0],
+            settings.setHomeIconOpacity,
+            label: (value) => '$value%',
+          ),
+          if (settings.homeIconPack == HomeIconPack.classic)
+            _toggle(
+              'Dark wallpaper tint',
+              settings.homeIconTint,
+              settings.setHomeIconTint,
+            ),
+        ],
+      ),
+      wallpaperRoute => (
+        'Live wallpaper',
+        <Widget>[
+          FocusableSettingsTile(
+            autofocus: true,
+            title: const Text('Choose GIF or animated WebP'),
+            subtitle: const Text('Still images are also supported'),
+            onPressed: () => _chooseWallpaper(context, video: false),
+          ),
+          FocusableSettingsTile(
+            title: const Text('Choose looping video'),
+            subtitle: const Text('Plays muted'),
+            onPressed: () => _chooseWallpaper(context, video: true),
+          ),
+        ],
+      ),
+      _ => (
+        'Screensaver',
+        <Widget>[
+          FocusableSettingsTile(
+            autofocus: true,
+            title: const Text('Preview screensaver'),
+            onPressed: () => ArcScreensaver.show(context),
+          ),
+          _choice(
+            'Start after inactivity',
+            settings.arcSaverDelay,
+            [0, 1, 3, 5, 10, 15, 30, 60],
+            settings.setArcSaverDelay,
+            label: (value) => value == 0 ? 'Off' : '$value min on Arc Home',
+          ),
+          _choice(
+            'Background',
+            settings.arcSaverBackground,
+            ['Wallpaper', 'Black', 'Photo or GIF', 'Slideshow', 'Video'],
+            settings.setArcSaverBackground,
+          ),
+          FocusableSettingsTile(
+            title: const Text('Choose photo or animation'),
+            onPressed: () => ArcScreensaver.selectMedia(context, video: false),
+          ),
+          FocusableSettingsTile(
+            title: const Text('Choose looping video'),
+            onPressed: () => ArcScreensaver.selectMedia(context, video: true),
+          ),
+          FocusableSettingsTile(
+            title: const Text('Manage slideshow photos'),
+            onPressed: () => manageScreensaverPhotos(context),
+          ),
+          _choice(
+            'Slideshow interval',
+            settings.arcSaverSlideSeconds,
+            [5, 10, 15, 30, 60],
+            settings.setArcSaverSlideSeconds,
+            label: (value) => '$value seconds',
+          ),
+          _choice(
+            'Background dimming',
+            settings.arcSaverDim,
+            [0, 25, 45, 65, 85],
+            settings.setArcSaverDim,
+            label: (value) => '$value%',
+          ),
+          _toggle(
+            'Clock and date',
+            settings.arcSaverClock,
+            settings.setArcSaverClock,
+          ),
+          FocusableSettingsTile(
+            title: const Text('Clock style'),
+            showChevron: true,
+            onPressed: () => Navigator.of(
+              context,
+            ).pushNamed(ScreensaverClockStylePage.routeName),
+          ),
+          _toggle(
+            'Show weather',
+            settings.arcSaverWeather,
+            settings.setArcSaverWeather,
+          ),
+          if (settings.arcSaverWeather) ...[
+            _choice(
+              'Weather layout',
+              settings.arcSaverHourlyWeather,
+              [false, true],
+              settings.setArcSaverHourlyWeather,
+              label: (hourly) =>
+                  hourly ? 'Hourly forecast' : 'Current conditions',
+            ),
+            _toggle(
+              'Weather animation',
+              settings.arcSaverWeatherAnimation,
+              settings.setArcSaverWeatherAnimation,
+            ),
+          ],
+          FocusableSettingsTile(
+            title: const Text('Weather location'),
+            showChevron: true,
+            onPressed: () => chooseScreensaverWeatherLocation(context),
+          ),
+        ],
+      ),
+    };
+    return Column(
+      children: [
+        SettingsPageHeader(title: title),
+        if (section == iconsRoute) _iconPreview(context, settings),
+        Expanded(
+          child: ListView(
+            padding: const EdgeInsets.only(bottom: 16),
+            children: tiles,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _iconPreview(BuildContext context, SettingsService settings) {
+    final wallpaper = context.select<WallpaperService, Color?>(
+      (service) => service.widgetAccent,
+    );
+    final classicColors = settings.classicIconColors;
+    const samples = [
+      ('TV', '4', Icons.live_tv_outlined),
+      ('Movies', '1', Icons.play_circle_outline_rounded),
+      ('Music', '2', Icons.headphones_outlined),
+    ];
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
+      child: DecoratedBox(
+        decoration: const BoxDecoration(
+          borderRadius: BorderRadius.all(Radius.circular(16)),
+          gradient: LinearGradient(
+            begin: Alignment.bottomLeft,
+            end: Alignment.topRight,
+            colors: [Color(0xFF39233D), Color(0xFF1C2247), Color(0xFF172947)],
+          ),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+          child: Opacity(
+            opacity: settings.homeIconOpacity / 100,
+            child: Row(
+              children: [
+                for (final (label, seed, icon) in samples)
+                  Expanded(
+                    child: SizedBox(
+                      height: 78,
+                      child: settings.homeIconPack == HomeIconPack.original
+                          ? Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Icon(icon, size: 32, color: const Color(0xFF8ECEFC)),
+                                Text(label),
+                              ],
+                            )
+                          : settings.homeIconPack.isStyled
+                          ? HomeStyledIcon(
+                              pack: settings.homeIconPack,
+                              palette: settings.homeIconPalette,
+                              style: settings.homeIconStyle,
+                              wallpaperAccent: wallpaper,
+                              colorSeed: seed,
+                              label: label,
+                              symbol: FittedBox(
+                                fit: BoxFit.contain,
+                                child: Icon(icon, color: Colors.white),
+                              ),
+                            )
+                          : Padding(
+                              padding: const EdgeInsets.all(4),
+                              child: ClassicHomeIcon(
+                                style: settings.homeIconStyle,
+                                wallpaperAccent: wallpaper,
+                                tintEnabled: settings.homeIconTint,
+                                borderColor: classicColors.border,
+                                glowColor: classicColors.glow,
+                                child: ClipRRect(
+                                  borderRadius: BorderRadius.circular(12),
+                                  child: ColoredBox(
+                                    color: const Color(0xFF1D2834),
+                                    child: Column(
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.center,
+                                      children: [
+                                        Icon(
+                                          icon,
+                                          color:
+                                              classicColors.icon ??
+                                              Colors.white,
+                                          size: 30,
+                                        ),
+                                        const SizedBox(height: 5),
+                                        Text(
+                                          label,
+                                          style: Theme.of(context)
+                                              .textTheme
+                                              .labelSmall
+                                              ?.copyWith(
+                                                color: const Color(0xFFD9DFE6),
+                                              ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  static final _classicColorOptions = <(String, Color?)>[
+    ('Default', null),
+    for (final (hex, name) in AccentColorPage.colorPresets)
+      (name, Color(int.parse('FF$hex', radix: 16))),
+  ];
+
+  Widget _classicColorTile(
+    BuildContext context,
+    SettingsService settings,
+    ClassicIconColorTarget target,
+  ) {
+    final color = settings.classicIconColor(target);
+    final name = _classicColorOptions
+        .firstWhere(
+          (option) => option.$2 == color,
+          orElse: () => ('Custom', color),
+        )
+        .$1;
+    return FocusableSettingsTile(
+      title: Text(target.label),
+      subtitle: Text(name),
+      leading: _classicColorSwatch(color),
+      showChevron: true,
+      onPressed: () => Navigator.of(context).push<void>(
+        MaterialPageRoute(
+          builder: (context) {
+            final settings = context.watch<SettingsService>();
+            final selected = settings.classicIconColor(target);
+            return Column(
+              children: [
+                SettingsPageHeader(title: target.label),
+                _iconPreview(context, settings),
+                Expanded(
+                  child: ListView(
+                    padding: const EdgeInsets.only(bottom: 16),
+                    children: [
+                      for (final (name, color) in _classicColorOptions)
+                        FocusableSettingsTile(
+                          autofocus: color == null,
+                          title: Text(name),
+                          leading: _classicColorSwatch(color),
+                          trailing: color == selected
+                              ? const Icon(Icons.check_rounded, size: 19)
+                              : null,
+                          onPressed: () =>
+                              settings.setClassicIconColor(target, color),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  Widget _classicColorSwatch(Color? color) => Container(
+    width: 22,
+    height: 22,
+    decoration: BoxDecoration(
+      color: color,
+      shape: BoxShape.circle,
+      border: Border.all(color: Colors.white30),
+    ),
+    child: color == null
+        ? const Icon(Icons.auto_awesome, size: 13, color: Colors.white70)
+        : null,
+  );
+
+  Widget _choice<T>(
+    String title,
+    T value,
+    List<T> choices,
+    ValueChanged<T> change, {
+    String Function(T)? label,
+    bool autofocus = false,
+    bool adjustable = false,
+  }) {
+    final index = choices.indexOf(value);
+    final tile = FocusableSettingsTile(
+      autofocus: autofocus,
+      title: Text(title),
+      subtitle: Text(label?.call(value) ?? value.toString()),
+      trailing: adjustable
+          ? const Icon(Icons.swap_horiz_rounded, size: 18)
+          : null,
+      onPressed: () => change(choices[(index + 1) % choices.length]),
+    );
+    if (!adjustable) return tile;
+
+    void adjust(int step) {
+      final target = (index + step).clamp(0, choices.length - 1);
+      if (target != index) change(choices[target]);
+    }
+
+    return CallbackShortcuts(
+      bindings: {
+        const SingleActivator(LogicalKeyboardKey.arrowLeft): () => adjust(-1),
+        const SingleActivator(LogicalKeyboardKey.arrowRight): () => adjust(1),
+      },
+      child: tile,
+    );
+  }
+
+  FocusableSettingsTile _toggle(
+    String title,
+    bool value,
+    ValueChanged<bool> change,
+  ) => FocusableSettingsTile(
+    title: Text(title),
+    trailing: Icon(value ? Icons.toggle_on : Icons.toggle_off),
+    onPressed: () => change(!value),
+  );
+
+  Future<void> _chooseWallpaper(
+    BuildContext context, {
+    required bool video,
+  }) async {
+    final wallpaper = context.read<WallpaperService>();
+    try {
+      final uri = await FLauncherChannel().pickWallpaperFile(video ? 'video/*' : 'image/*');
+      if (uri == null || !context.mounted) return;
+      await wallpaper.importLiveWallpaper(uri, video: video);
+    } on PlatformException catch (error) {
+      if (context.mounted && error.code != 'picker_busy') {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(error.message ?? 'Arc could not open that wallpaper.'),
+        ));
+      }
+    } catch (_) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Arc could not open that wallpaper.')),
+        );
+      }
+    }
+  }
+}
