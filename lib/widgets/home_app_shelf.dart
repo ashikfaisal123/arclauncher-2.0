@@ -65,7 +65,8 @@ class _HomeAppShelfState extends State<HomeAppShelf> {
     final titles = context.select<SettingsService, bool>((settings) => settings.showCategoryTitles);
     return LayoutBuilder(builder: (context, bounds) {
       final visibleRows = _expanded ? min(2, rows.length) : 1;
-      final extent = min(132.0, bounds.maxHeight / 2);
+      final bottomInset = min(16.0, bounds.maxHeight / 10);
+      final extent = min(132.0, (bounds.maxHeight - bottomInset) / 2);
       final focused = _lastFocused;
       if (focused != null &&
           !rows.any((row) => row.category.id == focused.$1 &&
@@ -86,78 +87,81 @@ class _HomeAppShelfState extends State<HomeAppShelf> {
       return Stack(
         alignment: Alignment.bottomCenter,
         children: [
-          SizedBox(
-          height: extent * visibleRows,
-          child: ListView.builder(
-            controller: _vertical,
-            padding: EdgeInsets.zero,
-            itemExtent: extent,
-            itemCount: _expanded ? rows.length : 1,
-            itemBuilder: (context, rowIndex) {
-              final row = rows[rowIndex];
-              final columns = row.category.columnsCount.clamp(4, 10);
-              final tileWidth = (bounds.maxWidth - 32) / columns;
-              return Column(
-                key: ValueKey(row.category.id),
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  if (titles)
-                    Padding(
-                      padding: const EdgeInsets.only(left: 24),
-                      child: Text(row.category.name, style: Theme.of(context).textTheme.labelLarge),
-                    ),
-                  Expanded(
-                    child: ListView.builder(
-                      controller: _horizontal.putIfAbsent(row.category.id, ScrollController.new),
-                      scrollDirection: Axis.horizontal,
-                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 7),
-                      itemExtent: tileWidth,
-                      itemCount: row.tiles.length,
-                      itemBuilder: (context, index) {
-                        final tile = row.tiles[index];
-                        final folder = tile.folder;
-                        return Padding(
-                          key: ValueKey(tile.app.packageName),
-                          padding: const EdgeInsets.symmetric(horizontal: 7),
-                          child: AppCard(
-                            application: tile.app,
-                            category: row.category,
-                            autofocus: rowIndex == 0 && index == 0,
-                            focusNode: _node(row, index),
-                            ensureVisibleOnFocus: false,
-                            enforceAspectRatio: false,
-                            artwork: folder == null ? null : AppFolderArtwork(folder: folder),
-                            open: folder == null ? null : () => openAppFolder(context, folder, row.category),
-                            options: folder == null ? null : () => appFolderOptions(context, folder),
-                            onFocused: () {
-                              _lastFocused = (row.category.id, tile.app.packageName);
-                              _rowPosition[row.category.id] = index;
-                              widget.onFocused();
-                            },
-                            onNavigate: (key) => _navigate(
-                              key, rows, rowIndex, index, visibleRows, extent, bounds.maxWidth,
-                            ),
-                            onMove: (direction) {
-                              final next = direction == AxisDirection.left ? index - 1
-                                  : direction == AxisDirection.right ? index + 1 : index;
-                              if (next < 0 || next >= row.tiles.length || next == index) return;
-                              final apps = context.read<AppsService>();
-                              final oldIndex = row.category.applications.indexOf(tile.app);
-                              final newIndex = row.category.applications.indexOf(row.tiles[next].app);
-                              if (oldIndex < 0 || newIndex < 0) return;
-                              apps.reorderApplication(row.category, oldIndex, newIndex);
-                              apps.setPendingReorderFocus(tile.app.packageName, row.category.id);
-                            },
-                            onMoveEnd: () => context.read<AppsService>().saveApplicationOrderInCategory(row.category),
-                          ),
-                        );
-                      },
-                    ),
-                  ),
-                ],
-              );
-            },
-          ),
+          Padding(
+            padding: EdgeInsets.only(bottom: bottomInset),
+            child: SizedBox(
+              height: extent * visibleRows,
+              child: ListView.builder(
+                controller: _vertical,
+                padding: EdgeInsets.zero,
+                itemExtent: extent,
+                itemCount: _expanded ? rows.length : 1,
+                itemBuilder: (context, rowIndex) {
+                  final row = rows[rowIndex];
+                  final columns = row.category.columnsCount.clamp(4, 10);
+                  final tileWidth = (bounds.maxWidth - 32) / columns;
+                  return Column(
+                    key: ValueKey(row.category.id),
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (titles)
+                        Padding(
+                          padding: const EdgeInsets.only(left: 24),
+                          child: Text(row.category.name, style: Theme.of(context).textTheme.labelLarge),
+                        ),
+                      Expanded(
+                        child: ListView.builder(
+                          controller: _horizontal.putIfAbsent(row.category.id, ScrollController.new),
+                          scrollDirection: Axis.horizontal,
+                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 7),
+                          itemExtent: tileWidth,
+                          itemCount: row.tiles.length,
+                          itemBuilder: (context, index) {
+                            final tile = row.tiles[index];
+                            final folder = tile.folder;
+                            return Padding(
+                              key: ValueKey(tile.app.packageName),
+                              padding: const EdgeInsets.symmetric(horizontal: 7),
+                              child: AppCard(
+                                application: tile.app,
+                                category: row.category,
+                                autofocus: rowIndex == 0 && index == 0,
+                                focusNode: _node(row, index),
+                                ensureVisibleOnFocus: false,
+                                enforceAspectRatio: false,
+                                artwork: folder == null ? null : AppFolderArtwork(folder: folder),
+                                open: folder == null ? null : () => openAppFolder(context, folder, row.category),
+                                options: folder == null ? null : () => appFolderOptions(context, folder),
+                                onFocused: () {
+                                  _lastFocused = (row.category.id, tile.app.packageName);
+                                  _rowPosition[row.category.id] = index;
+                                  widget.onFocused();
+                                },
+                                onNavigate: (key) => _navigate(
+                                  key, rows, rowIndex, index, visibleRows, extent, bounds.maxWidth,
+                                ),
+                                onMove: (direction) {
+                                  final next = direction == AxisDirection.left ? index - 1
+                                      : direction == AxisDirection.right ? index + 1 : index;
+                                  if (next < 0 || next >= row.tiles.length || next == index) return;
+                                  final apps = context.read<AppsService>();
+                                  final oldIndex = row.category.applications.indexOf(tile.app);
+                                  final newIndex = row.category.applications.indexOf(row.tiles[next].app);
+                                  if (oldIndex < 0 || newIndex < 0) return;
+                                  apps.reorderApplication(row.category, oldIndex, newIndex);
+                                  apps.setPendingReorderFocus(tile.app.packageName, row.category.id);
+                                },
+                                onMoveEnd: () => context.read<AppsService>().saveApplicationOrderInCategory(row.category),
+                              ),
+                            );
+                          },
+                        ),
+                      ),
+                    ],
+                  );
+                },
+              ),
+            ),
           ),
         ],
       );
