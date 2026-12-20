@@ -64,9 +64,8 @@ class _HomeAppShelfState extends State<HomeAppShelf> {
 
     final titles = context.select<SettingsService, bool>((settings) => settings.showCategoryTitles);
     return LayoutBuilder(builder: (context, bounds) {
-      const reservedRows = 3;
-      final visibleRows = _expanded ? reservedRows : 1;
-      final extent = min(132.0, bounds.maxHeight / reservedRows);
+      final visibleRows = _expanded ? min(2, rows.length) : 1;
+      final extent = min(132.0, bounds.maxHeight / 2);
       final focused = _lastFocused;
       if (focused != null &&
           !rows.any((row) => row.category.id == focused.$1 &&
@@ -198,7 +197,7 @@ class _HomeAppShelfState extends State<HomeAppShelf> {
       final nextColumn = min(_rowPosition[target.category.id] ?? column, target.tiles.length - 1);
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted && ModalRoute.isCurrentOf(context) == true) {
-          _requestFocus(target, 1, nextColumn, 3, extent, width);
+          _requestFocus(target, 1, nextColumn, 2, extent, width);
         }
       });
       return KeyEventResult.handled;
