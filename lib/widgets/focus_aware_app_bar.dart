@@ -49,14 +49,15 @@ class FocusAwareAppBarState extends State<FocusAwareAppBar>
 
   @override
   Widget build(BuildContext context) {
-    return Selector2<SettingsService, LauncherState, ({bool autoHide, bool hideInGrid, bool appGridFocused})>(
+    return Selector2<SettingsService, LauncherState, ({bool pinned, bool autoHide, bool hideInGrid, bool appGridFocused})>(
       selector: (_, settings, launcherState) => (
+        pinned: settings.compactHomeRows,
         autoHide: settings.autoHideAppBarEnabled,
         hideInGrid: settings.hideStatusBarInGrid,
         appGridFocused: launcherState.appGridFocused,
       ),
       builder: (context, data, widget) {
-        final isVisible = focused || (!data.autoHide && !(data.hideInGrid && data.appGridFocused));
+        final isVisible = data.pinned || focused || (!data.autoHide && !(data.hideInGrid && data.appGridFocused));
 
         return Focus(
           canRequestFocus: false,
@@ -157,7 +158,7 @@ class FocusAwareAppBarState extends State<FocusAwareAppBar>
                     String timeFormat })>(
                 selector: (context, service) => (
                 showDateInStatusBar: service.showDateInStatusBar,
-                showTimeInStatusBar: service.showTimeInStatusBar,
+                showTimeInStatusBar: service.compactHomeRows || service.showTimeInStatusBar,
                 dateFormat: service.dateFormat,
                 timeFormat: service.timeFormat),
                 builder: (context, dateTimeSettings, _) {

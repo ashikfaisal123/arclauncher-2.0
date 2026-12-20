@@ -34,12 +34,14 @@ class AppsGrid extends StatelessWidget
   final List<App> applications;
 
   final bool isFirstSection;
+  final bool showCategoryActions;
 
   AppsGrid({
     Key? key,
     required this.category,
     required this.applications,
     this.isFirstSection = false,
+    this.showCategoryActions = true,
   }) : super(key: key);
 
   @override
@@ -81,6 +83,7 @@ class AppsGrid extends StatelessWidget
                     autofocus: index == 0,
                     handleUpNavigationToSettings: isFirstSection && index < category.columnsCount,
                     enforceAspectRatio: false,
+                    showCategoryActions: showCategoryActions,
                     onMove: (direction) => _onMove(context, direction, index),
                     onMoveEnd: () => _saveOrder(context),
                   ),

@@ -34,6 +34,7 @@ import 'package:arclauncher/providers/wallpaper_service.dart';
 import 'package:arclauncher/providers/watch_next_service.dart';
 import 'package:arclauncher/widgets/app_card.dart';
 import 'package:arclauncher/widgets/home_app_shelf.dart';
+import 'package:arclauncher/widgets/apps_grid.dart';
 import 'package:arclauncher/widgets/arc_screensaver.dart';
 import 'package:arclauncher/widgets/cached_blur_backdrop.dart';
 import 'package:arclauncher/widgets/category_clean_row.dart';
@@ -76,10 +77,53 @@ class _FLauncherState extends State<FLauncher> with WidgetsBindingObserver {
   Timer? _saverTimer;
   int _saverDelay = 0;
   bool _appActive = true;
+  Duration? _lastShelfDown;
 
   bool _onSaverKey(KeyEvent event) {
     if (event is KeyDownEvent || event is KeyRepeatEvent) _resetSaverTimer();
+    if (event is! KeyDownEvent) return false;
+    if (event.logicalKey != LogicalKeyboardKey.arrowDown ||
+        !context.read<SettingsService>().compactHomeRows ||
+        ModalRoute.isCurrentOf(context) != true ||
+        !context.read<LauncherState>().launcherVisible) {
+      _lastShelfDown = null;
+      return false;
+    }
+    final previous = _lastShelfDown;
+    _lastShelfDown = event.timeStamp;
+    if (previous != null && event.timeStamp - previous <= const Duration(milliseconds: 440)) {
+      _lastShelfDown = null;
+      _openAllApps();
+      return true;
+    }
     return false;
+  }
+
+  void _openAllApps() {
+    final apps = context.read<AppsService>();
+    if (!apps.initialized) return;
+    unawaited(Navigator.of(context, rootNavigator: true).push<void>(
+      MaterialPageRoute(
+        builder: (context) => Scaffold(
+          backgroundColor: const Color(0xFF12151D),
+          appBar: AppBar(title: const Text('All apps')),
+          body: Consumer<AppsService>(
+            builder: (context, service, _) {
+              final visible = service.applications.where((app) => !app.hidden).toList();
+              final category = Category.withApplications(name: 'All apps', applications: visible);
+              return SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(24, 10, 24, 28),
+                child: AppsGrid(
+                  category: category,
+                  applications: visible,
+                  showCategoryActions: false,
+                ),
+              );
+            },
+          ),
+        ),
+      ),
+    ));
   }
 
   void _resetSaverTimer() {

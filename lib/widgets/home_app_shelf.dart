@@ -30,6 +30,7 @@ class _HomeAppShelfState extends State<HomeAppShelf> {
   final Map<(int, String), FocusNode> _focus = {};
   final Map<int, int> _rowPosition = {};
   bool _movingFocus = false;
+  bool _expanded = false;
   (int, String)? _lastFocused;
 
   @override
@@ -63,8 +64,9 @@ class _HomeAppShelfState extends State<HomeAppShelf> {
 
     final titles = context.select<SettingsService, bool>((settings) => settings.showCategoryTitles);
     return LayoutBuilder(builder: (context, bounds) {
-      final visibleRows = min(3, rows.length);
-      final extent = min(132.0, bounds.maxHeight / visibleRows);
+      const reservedRows = 3;
+      final visibleRows = _expanded ? reservedRows : 1;
+      final extent = min(132.0, bounds.maxHeight / reservedRows);
       final focused = _lastFocused;
       if (focused != null &&
           !rows.any((row) => row.category.id == focused.$1 &&
@@ -82,15 +84,16 @@ class _HomeAppShelfState extends State<HomeAppShelf> {
           });
         }
       }
-      return Align(
+      return Stack(
         alignment: Alignment.bottomCenter,
-        child: SizedBox(
+        children: [
+          SizedBox(
           height: extent * visibleRows,
           child: ListView.builder(
             controller: _vertical,
             padding: EdgeInsets.zero,
             itemExtent: extent,
-            itemCount: rows.length,
+            itemCount: _expanded ? rows.length : 1,
             itemBuilder: (context, rowIndex) {
               final row = rows[rowIndex];
               final columns = row.category.columnsCount.clamp(4, 10);
@@ -123,6 +126,7 @@ class _HomeAppShelfState extends State<HomeAppShelf> {
                             autofocus: rowIndex == 0 && index == 0,
                             focusNode: _node(row, index),
                             ensureVisibleOnFocus: false,
+                            enforceAspectRatio: false,
                             artwork: folder == null ? null : AppFolderArtwork(folder: folder),
                             open: folder == null ? null : () => openAppFolder(context, folder, row.category),
                             options: folder == null ? null : () => appFolderOptions(context, folder),
@@ -155,7 +159,8 @@ class _HomeAppShelfState extends State<HomeAppShelf> {
               );
             },
           ),
-        ),
+          ),
+        ],
       );
     });
   }
@@ -187,6 +192,17 @@ class _HomeAppShelfState extends State<HomeAppShelf> {
     final vertical = key == LogicalKeyboardKey.arrowUp || key == LogicalKeyboardKey.arrowDown;
     if (!horizontal && !vertical) return KeyEventResult.ignored;
     if (_movingFocus) return KeyEventResult.handled;
+    if (!_expanded && key == LogicalKeyboardKey.arrowDown && rows.length > 1) {
+      setState(() => _expanded = true);
+      final target = rows[1];
+      final nextColumn = min(_rowPosition[target.category.id] ?? column, target.tiles.length - 1);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && ModalRoute.isCurrentOf(context) == true) {
+          _requestFocus(target, 1, nextColumn, 3, extent, width);
+        }
+      });
+      return KeyEventResult.handled;
+    }
     final rowTo = vertical ? row + (key == LogicalKeyboardKey.arrowUp ? -1 : 1) : row;
     if (rowTo < 0) return KeyEventResult.ignored;
     if (rowTo >= rows.length) return KeyEventResult.handled;
