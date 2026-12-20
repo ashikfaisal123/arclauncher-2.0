@@ -191,6 +191,11 @@ class _HomeAppShelfState extends State<HomeAppShelf> {
     final vertical = key == LogicalKeyboardKey.arrowUp || key == LogicalKeyboardKey.arrowDown;
     if (!horizontal && !vertical) return KeyEventResult.ignored;
     if (_movingFocus) return KeyEventResult.handled;
+    if (_expanded && row == 0 && key == LogicalKeyboardKey.arrowUp) {
+      if (_vertical.hasClients) _vertical.jumpTo(0);
+      setState(() => _expanded = false);
+      return KeyEventResult.ignored;
+    }
     if (!_expanded && key == LogicalKeyboardKey.arrowDown && rows.length > 1) {
       setState(() => _expanded = true);
       final target = rows[1];

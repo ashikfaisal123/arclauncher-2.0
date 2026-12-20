@@ -78,10 +78,25 @@ class _FLauncherState extends State<FLauncher> with WidgetsBindingObserver {
   int _saverDelay = 0;
   bool _appActive = true;
   Duration? _lastShelfDown;
+  Duration? _lastAllAppsUp;
+  Route<void>? _allAppsRoute;
+  static const _doublePressInterval = Duration(milliseconds: 440);
 
   bool _onSaverKey(KeyEvent event) {
     if (event is KeyDownEvent || event is KeyRepeatEvent) _resetSaverTimer();
     if (event is! KeyDownEvent) return false;
+    if (_allAppsRoute?.isCurrent == true &&
+        event.logicalKey == LogicalKeyboardKey.arrowUp) {
+      final previous = _lastAllAppsUp;
+      _lastAllAppsUp = event.timeStamp;
+      if (previous != null && event.timeStamp - previous <= _doublePressInterval) {
+        _lastAllAppsUp = null;
+        _allAppsRoute!.navigator!.pop();
+        return true;
+      }
+      return false;
+    }
+    _lastAllAppsUp = null;
     if (event.logicalKey != LogicalKeyboardKey.arrowDown ||
         !context.read<SettingsService>().compactHomeRows ||
         ModalRoute.isCurrentOf(context) != true ||
@@ -91,7 +106,7 @@ class _FLauncherState extends State<FLauncher> with WidgetsBindingObserver {
     }
     final previous = _lastShelfDown;
     _lastShelfDown = event.timeStamp;
-    if (previous != null && event.timeStamp - previous <= const Duration(milliseconds: 440)) {
+    if (previous != null && event.timeStamp - previous <= _doublePressInterval) {
       _lastShelfDown = null;
       _openAllApps();
       return true;
@@ -102,44 +117,47 @@ class _FLauncherState extends State<FLauncher> with WidgetsBindingObserver {
   void _openAllApps() {
     final apps = context.read<AppsService>();
     if (!apps.initialized) return;
-    unawaited(Navigator.of(context, rootNavigator: true).push<void>(
-      MaterialPageRoute(
-        builder: (context) => Stack(
-          fit: StackFit.expand,
-          children: [
-            Consumer<WallpaperService>(
-              builder: (context, wallpaper, _) => AnimatedSwitcher(
-                duration: const Duration(milliseconds: 1500),
-                child: _wallpaper(context, wallpaper),
-              ),
+    final route = MaterialPageRoute<void>(
+      builder: (context) => Stack(
+        fit: StackFit.expand,
+        children: [
+          Consumer<WallpaperService>(
+            builder: (context, wallpaper, _) => AnimatedSwitcher(
+              duration: const Duration(milliseconds: 1500),
+              child: _wallpaper(context, wallpaper),
             ),
-            const ColoredBox(color: Color(0x38000000)),
-            Scaffold(
-              backgroundColor: Colors.transparent,
-              appBar: AppBar(
-                title: const Text('All apps'),
-                backgroundColor: const Color(0x44000000),
-                foregroundColor: Colors.white,
-              ),
-              body: Consumer<AppsService>(
-                builder: (context, service, _) {
-                  final visible = service.applications.where((app) => !app.hidden).toList();
-                  final category = Category.withApplications(name: 'All apps', applications: visible);
-                  return SingleChildScrollView(
-                    padding: const EdgeInsets.fromLTRB(24, 10, 24, 28),
-                    child: AppsGrid(
-                      category: category,
-                      applications: visible,
-                      showCategoryActions: false,
-                    ),
-                  );
-                },
-              ),
+          ),
+          const ColoredBox(color: Color(0x38000000)),
+          Scaffold(
+            backgroundColor: Colors.transparent,
+            appBar: AppBar(
+              title: const Text('All apps'),
+              backgroundColor: const Color(0x44000000),
+              foregroundColor: Colors.white,
             ),
-          ],
-        ),
+            body: Consumer<AppsService>(
+              builder: (context, service, _) {
+                final visible = service.applications.where((app) => !app.hidden).toList();
+                final category = Category.withApplications(name: 'All apps', applications: visible);
+                return SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(24, 10, 24, 28),
+                  child: AppsGrid(
+                    category: category,
+                    applications: visible,
+                    showCategoryActions: false,
+                  ),
+                );
+              },
+            ),
+          ),
+        ],
       ),
-    ));
+    );
+    _allAppsRoute = route;
+    unawaited(Navigator.of(context, rootNavigator: true).push(route).then((_) {
+      _allAppsRoute = null;
+      _lastAllAppsUp = null;
+    }));
   }
 
   void _resetSaverTimer() {
