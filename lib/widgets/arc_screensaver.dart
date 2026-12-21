@@ -19,9 +19,16 @@ import 'tv_media_picker.dart';
 import 'wallpaper_video_background.dart';
 
 class ArcScreensaver extends StatelessWidget {
-  const ArcScreensaver({super.key, this.dimensionPreview});
+  const ArcScreensaver({
+    super.key,
+    this.dimensionPreview,
+    this.previewBackground,
+    this.onBack,
+  });
 
   final ({SaverWidgetKind kind, bool horizontal, int value})? dimensionPreview;
+  final String? previewBackground;
+  final VoidCallback? onBack;
   static bool _showing = false;
 
   static Future<void> show(BuildContext context) {
@@ -38,7 +45,7 @@ class ArcScreensaver extends StatelessWidget {
             ChangeNotifierProvider.value(value: wallpaper),
             ChangeNotifierProvider.value(value: uhdPaper),
           ],
-          child: const ArcScreensaver(),
+          child: const _ArcScreensaverSession(),
         ),
       ),
     ).whenComplete(() => _showing = false);
@@ -95,7 +102,13 @@ class ArcScreensaver extends StatelessWidget {
           if (dimensionPreview != null) return KeyEventResult.ignored;
           // Ignore the release of the key used to start the preview.
           if (event is KeyDownEvent) {
-            Navigator.of(context).pop();
+            final key = event.logicalKey;
+            if (onBack != null && (key == LogicalKeyboardKey.escape ||
+                key == LogicalKeyboardKey.goBack || key == LogicalKeyboardKey.gameButtonB)) {
+              onBack!();
+            } else {
+              Navigator.of(context).pop();
+            }
             return KeyEventResult.handled;
           }
           return KeyEventResult.ignored;
@@ -106,7 +119,7 @@ class ArcScreensaver extends StatelessWidget {
           child: Stack(
             fit: StackFit.expand,
             children: [
-              _background(context, settings.arcSaverBackground),
+              _background(context, previewBackground ?? settings.arcSaverBackground),
               ColoredBox(
                 color: Colors.black.withValues(
                   alpha: settings.arcSaverDim / 100,
@@ -263,6 +276,93 @@ class ArcScreensaver extends StatelessWidget {
       },
     );
   }
+}
+
+class _ArcScreensaverSession extends StatefulWidget {
+  const _ArcScreensaverSession();
+
+  @override
+  State<_ArcScreensaverSession> createState() => _ArcScreensaverSessionState();
+}
+
+class _ArcScreensaverSessionState extends State<_ArcScreensaverSession> {
+  static const _doubleBackInterval = Duration(milliseconds: 360);
+  Timer? _exit;
+  String? _previewBackground;
+  bool _cycling = false;
+
+  void _onBack() {
+    if (_exit?.isActive == true) {
+      _exit!.cancel();
+      _exit = null;
+      if (!_cycling) unawaited(_nextBackground());
+      return;
+    }
+    _exit = Timer(_doubleBackInterval, () {
+      if (mounted && ModalRoute.isCurrentOf(context) == true) Navigator.of(context).pop();
+    });
+  }
+
+  Future<void> _nextBackground() async {
+    _cycling = true;
+    final settings = context.read<SettingsService>();
+    final choices = SettingsService.saverBackgrounds;
+    final index = choices.indexOf(_previewBackground ?? settings.arcSaverBackground);
+    try {
+      for (var step = 1; step < choices.length; step++) {
+        final mode = choices[(index + step) % choices.length];
+        if (await _available(settings, mode)) {
+          if (mounted && ModalRoute.isCurrentOf(context) == true) {
+            setState(() => _previewBackground = mode);
+          }
+          return;
+        }
+      }
+    } finally {
+      _cycling = false;
+    }
+  }
+
+  Future<bool> _available(SettingsService settings, String mode) async {
+    try {
+      switch (mode) {
+        case 'Photo or GIF':
+        case 'Video':
+          return (await ArcScreensaver._mediaFile(mode == 'Video')).exists();
+        case 'Slideshow':
+          for (final path in await screensaverPhotoPaths()) {
+            if (await File(path).exists()) return true;
+          }
+          return false;
+        case SettingsService.videoFolderSaverBackground:
+          final options = settings.videoFolderOptions(true);
+          if (options.folder.isEmpty) return false;
+          final videos = await FLauncherChannel().listFolderVideos(options.folder);
+          return videos.any((video) => options.category.isEmpty || video['category'] == options.category);
+        default:
+          return true;
+      }
+    } on PlatformException {
+      return false;
+    } on FileSystemException {
+      return false;
+    }
+  }
+
+  @override
+  void dispose() {
+    _exit?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => PopScope<void>(
+    canPop: false,
+    onPopInvokedWithResult: (didPop, _) {
+      if (!didPop) _onBack();
+    },
+    child: ArcScreensaver(previewBackground: _previewBackground, onBack: _onBack),
+  );
 }
 
 class _VideoFolderBackground extends StatefulWidget {

@@ -163,8 +163,7 @@ class ArcDisplayPage extends StatelessWidget {
           _choice(
             'Background',
             settings.arcSaverBackground,
-            ['Wallpaper', 'Black', 'Photo or GIF', 'Slideshow', 'Video',
-              SettingsService.uhdPaperSaverBackground, SettingsService.videoFolderSaverBackground],
+            SettingsService.saverBackgrounds,
             settings.setArcSaverBackground,
           ),
           if (settings.arcSaverBackground == SettingsService.videoFolderSaverBackground)
