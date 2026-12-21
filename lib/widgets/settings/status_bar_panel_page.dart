@@ -23,6 +23,8 @@ import 'package:provider/provider.dart';
 import 'package:arclauncher/l10n/app_localizations.dart';
 
 import '../../providers/settings_service.dart';
+import '../../models/status_bar_layout.dart';
+import 'focusable_settings_tile.dart';
 
 class StatusBarPanelPage extends StatelessWidget {
   static const String routeName = "status_bar_panel";
@@ -31,6 +33,7 @@ class StatusBarPanelPage extends StatelessWidget {
   Widget build(BuildContext context) {
     AppLocalizations localizations = AppLocalizations.of(context)!;
     SettingsService settingsService = Provider.of(context);
+    final layout = settingsService.statusBarLayout;
 
     return Column(
         children: [
@@ -77,10 +80,73 @@ class StatusBarPanelPage extends StatelessWidget {
                   title: Text(localizations.networkIndicator),
                   secondary: Icon(Icons.signal_wifi_4_bar)
                 ),
+                const SettingsSectionDivider(),
+                FocusableSettingsTile(
+                  title: const Text('Icon spacing'),
+                  subtitle: Text(switch (settingsService.statusBarSpacing) {
+                    4 => 'Compact',
+                    16 => 'Wide',
+                    _ => 'Standard',
+                  }),
+                  onPressed: () => settingsService.setStatusBarSpacing(
+                    switch (settingsService.statusBarSpacing) {4 => 8, 8 => 16, _ => 4},
+                  ),
+                ),
+                for (final side in StatusBarSide.values)
+                  for (final (index, item) in layout.items(side).indexed)
+                    FocusableSettingsTile(
+                      title: Text(_label(localizations, item)),
+                      subtitle: Text(index == 0 ? '${side.label} · First'
+                          : '${side.label} · After ${_label(localizations, layout.items(side)[index - 1])}'),
+                      showChevron: true,
+                      onPressed: () => _place(context, settingsService, item),
+                    ),
+                FocusableSettingsTile(
+                  title: const Text('Reset icon layout'),
+                  onPressed: () => settingsService.setStatusBarLayout(StatusBarLayout.defaults),
+                ),
               ],
             ),
           ),
         ],
       );
+  }
+
+  String _label(AppLocalizations localizations, StatusBarItem item) => switch (item) {
+    StatusBarItem.settings => 'Settings',
+    StatusBarItem.refresh => 'Refresh',
+    StatusBarItem.network => localizations.networkIndicator,
+    StatusBarItem.wifiUsage => localizations.wifiUsage,
+    StatusBarItem.date => localizations.date,
+    StatusBarItem.time => localizations.time,
+  };
+
+  Future<void> _place(BuildContext context, SettingsService settings, StatusBarItem item) async {
+    final localizations = AppLocalizations.of(context)!;
+    final layout = settings.statusBarLayout;
+    final currentSide = layout.sideOf(item);
+    final current = layout.items(currentSide);
+    final index = current.indexOf(item);
+    final currentAfter = index == 0 ? null : current[index - 1];
+    final result = await showDialog<(StatusBarSide, StatusBarItem?)>(
+      context: context,
+      builder: (dialog) => SimpleDialog(
+        title: Text('Place ${_label(localizations, item)}'),
+        children: [
+          for (final side in StatusBarSide.values)
+            for (final after in <StatusBarItem?>[null, ...layout.items(side).where((entry) => entry != item)])
+              FocusableSettingsTile(
+                autofocus: side == currentSide && after == currentAfter,
+                leading: Icon(side == currentSide && after == currentAfter
+                    ? Icons.radio_button_checked : Icons.radio_button_unchecked),
+                title: Text(after == null ? '${side.label} · First'
+                    : '${side.label} · After ${_label(localizations, after)}'),
+                onPressed: () => Navigator.of(dialog).pop((side, after)),
+              ),
+        ],
+      ),
+    );
+    if (result == null || !context.mounted) return;
+    await settings.setStatusBarLayout(settings.statusBarLayout.move(item, result.$1, after: result.$2));
   }
 }

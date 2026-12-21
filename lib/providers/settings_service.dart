@@ -27,6 +27,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/home_icon_style.dart';
 import '../models/screensaver_widget_style.dart';
+import '../models/status_bar_layout.dart';
 
 const _appHighlightAnimationEnabledKey = "app_highlight_animation_enabled";
 const _appKeyClickEnabledKey = "app_key_click_enabled";
@@ -135,6 +136,18 @@ class SettingsService extends ChangeNotifier {
   bool get showWifiWidgetInStatusBar => _sharedPreferences.getBool(_showWifiWidgetInStatusBar) ?? false;
 
   bool get showNetworkIndicatorInStatusBar => _sharedPreferences.getBool(_showNetworkIndicatorInStatusBar) ?? true;
+
+  StatusBarLayout get statusBarLayout =>
+      StatusBarLayout.fromPreferences(_sharedPreferences.getStringList('arc_status_bar_layout'));
+
+  int get statusBarSpacing => _sharedPreferences.getInt('arc_status_bar_spacing') ?? 8;
+
+  Future<void> setStatusBarLayout(StatusBarLayout layout) async {
+    await _sharedPreferences.setStringList('arc_status_bar_layout', layout.toPreferences());
+    notifyListeners();
+  }
+
+  Future<void> setStatusBarSpacing(int value) => _setDisplayInt('arc_status_bar_spacing', value);
 
   String get accentColorHex => _sharedPreferences.getString(_accentColor) ?? ACCENT_COLOR_WHITE;
 

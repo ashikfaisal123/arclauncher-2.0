@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'wallpaper_glass.dart';
 import 'package:provider/provider.dart';
 
+import '../models/status_bar_layout.dart';
 import '../providers/launcher_state.dart';
 import '../providers/network_service.dart';
 import '../providers/settings_service.dart';
@@ -45,6 +46,73 @@ class FocusAwareAppBarState extends State<FocusAwareAppBar>
 
   void focusSettings() {
     _settingsFocusNode.requestFocus();
+  }
+
+  Widget? _statusItem(BuildContext context, SettingsService settings, StatusBarItem item) {
+    const textStyle = TextStyle(fontSize: 20, fontWeight: FontWeight.w600, color: Colors.white);
+    return switch (item) {
+      StatusBarItem.settings => AppBarFocusRing(
+        focusNode: _settingsFocusNode,
+        onPressed: () => SettingsPanel.open(context),
+        semanticLabel: 'Settings',
+        child: const WallpaperGlass(child: Icon(Icons.settings_outlined, size: 20, color: Colors.white)),
+      ),
+      StatusBarItem.refresh => AppBarFocusRing(
+        onPressed: widget.onRefresh,
+        semanticLabel: 'Refresh · Close running apps',
+        child: const WallpaperGlass(child: Icon(Icons.refresh, size: 20, color: Colors.white)),
+      ),
+      StatusBarItem.network when settings.showNetworkIndicatorInStatusBar => AppBarFocusRing(
+        onPressed: () => context.read<NetworkService>().openWifiSettings(),
+        semanticLabel: 'Network',
+        child: const WallpaperGlass(child: NetworkWidget()),
+      ),
+      StatusBarItem.wifiUsage when settings.showWifiWidgetInStatusBar =>
+        const WallpaperGlass(child: DailyWifiUsageWidget()),
+      StatusBarItem.date when settings.showDateInStatusBar => WallpaperGlass(child: DateTimeWidget(
+        settings.dateFormat,
+        key: const Key('statusbar_date'),
+        updateInterval: const Duration(minutes: 1),
+        textStyle: textStyle,
+      )),
+      StatusBarItem.time when settings.showTimeInStatusBar => WallpaperGlass(child: DateTimeWidget(
+        settings.timeFormat,
+        key: const Key('statusbar_clock'),
+        updateInterval: const Duration(minutes: 1),
+        textStyle: textStyle.copyWith(fontWeight: FontWeight.bold),
+      )),
+      _ => null,
+    };
+  }
+
+  Widget _statusBar(BuildContext context, SettingsService settings) {
+    final layout = settings.statusBarLayout;
+    final groups = {
+      for (final side in StatusBarSide.values)
+        side: layout.items(side).map((item) {
+          final child = _statusItem(context, settings, item);
+          return child == null ? null : KeyedSubtree(key: ValueKey(item), child: child);
+        }).whereType<Widget>().toList(),
+    };
+    Widget group(StatusBarSide side, Alignment alignment) => Expanded(
+      child: FittedBox(
+        alignment: alignment,
+        fit: BoxFit.scaleDown,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          spacing: settings.statusBarSpacing.toDouble(),
+          children: groups[side]!,
+        ),
+      ),
+    );
+    return Row(
+      children: [
+        group(StatusBarSide.left, Alignment.centerLeft),
+        if (groups[StatusBarSide.center]!.isNotEmpty)
+          group(StatusBarSide.center, Alignment.center),
+        group(StatusBarSide.right, Alignment.centerRight),
+      ],
+    );
   }
 
   @override
@@ -97,107 +165,12 @@ class FocusAwareAppBarState extends State<FocusAwareAppBar>
           elevation: 0,
           scrolledUnderElevation: 0,
           backgroundColor: Colors.transparent,
-          // Left side: Settings, Network indicator, WiFi usage
-          title: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              // Settings button
-              AppBarFocusRing(
-                focusNode: _settingsFocusNode,
-                onPressed: () => SettingsPanel.open(context),
-                semanticLabel: 'Settings',
-                child: const WallpaperGlass(child: Icon(
-                  Icons.settings_outlined,
-                  size: 20,
-                  color: Colors.white,
-                )),
-              ),
-              const SizedBox(width: 8),
-              AppBarFocusRing(
-                onPressed: this.widget.onRefresh,
-                semanticLabel: 'Refresh · Close running apps',
-                child: const WallpaperGlass(child: Icon(
-                  Icons.refresh,
-                  size: 20,
-                  color: Colors.white,
-                )),
-              ),
-              const SizedBox(width: 8),
-              // Network indicator (conditionally shown)
-              Selector<SettingsService, bool>(
-                selector: (_, settings) => settings.showNetworkIndicatorInStatusBar,
-                builder: (context, showNetwork, _) => showNetwork
-                  ? Padding(
-                      padding: const EdgeInsets.only(right: 8),
-                      child: AppBarFocusRing(
-                        onPressed: () => context.read<NetworkService>().openWifiSettings(),
-                        semanticLabel: 'Network',
-                        child: const NetworkWidget(),
-                      ),
-                    )
-                  : const SizedBox.shrink(),
-              ),
-              // WiFi usage widget
-              Selector<SettingsService, bool>(
-                selector: (_, settings) => settings.showWifiWidgetInStatusBar,
-                builder: (context, showWifi, _) => showWifi
-                  ? const DailyWifiUsageWidget()
-                  : const SizedBox.shrink(),
-              ),
-            ],
+          titleSpacing: 24,
+          centerTitle: false,
+          automaticallyImplyLeading: false,
+          title: Consumer<SettingsService>(
+            builder: (context, settings, _) => _statusBar(context, settings),
           ),
-          // Right side: Date/Time only
-          actions: [
-            Padding(
-              padding: const EdgeInsets.only(left: 16, right: 32),
-              child: Selector<SettingsService,
-                  ({
-                    bool showDateInStatusBar,
-                    bool showTimeInStatusBar,
-                    String dateFormat,
-                    String timeFormat })>(
-                selector: (context, service) => (
-                showDateInStatusBar: service.showDateInStatusBar,
-                showTimeInStatusBar: service.compactHomeRows || service.showTimeInStatusBar,
-                dateFormat: service.dateFormat,
-                timeFormat: service.timeFormat),
-                builder: (context, dateTimeSettings, _) {
-                  // Define standard text style
-                  const textStyle = TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.w600,
-                    color: Colors.white,
-                  );
-
-                  return Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      // Date
-                      if (dateTimeSettings.showDateInStatusBar)
-                        WallpaperGlass(child: DateTimeWidget(
-                          dateTimeSettings.dateFormat,
-                          key: const Key("statusbar_date"),
-                          updateInterval: const Duration(minutes: 1),
-                          textStyle: textStyle,
-                        )),
-                      
-                      if (dateTimeSettings.showDateInStatusBar && dateTimeSettings.showTimeInStatusBar)
-                          const SizedBox(width: 16),
-
-                      // Clock
-                      if (dateTimeSettings.showTimeInStatusBar)
-                        WallpaperGlass(child: DateTimeWidget(
-                          dateTimeSettings.timeFormat,
-                          key: const Key("statusbar_clock"),
-                          updateInterval: const Duration(minutes: 1),
-                          textStyle: textStyle.copyWith(fontWeight: FontWeight.bold),
-                        )),
-                    ]
-                  );
-                },
-              ),
-            ),
-          ],
         ),
       ),
     );
