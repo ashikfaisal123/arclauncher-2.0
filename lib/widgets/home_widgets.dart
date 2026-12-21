@@ -38,6 +38,7 @@ int _installedId(String id) => int.parse(id.substring('installed:'.length));
 const _platform = MethodChannel('me.efesser.flauncher/method');
 const _widgetProviders = EventChannel('local.minipc.arc/widget-providers');
 final _homeWidgets = ChangeNotifier();
+(String, String, String)? _dimensionDraft;
 const _enabledKey = 'arc_home_widgets';
 const _cityKey = 'arc_widget_city';
 const _photoKey = 'arc_widget_photos';
@@ -294,7 +295,12 @@ String _option(
   String id,
   String key,
   String fallback,
-) => prefs.getString('arc_widget_${key}_$id') ?? fallback;
+) {
+  final draft = _dimensionDraft;
+  return draft != null && draft.$1 == id && draft.$2 == key
+      ? draft.$3
+      : prefs.getString('arc_widget_${key}_$id') ?? fallback;
+}
 
 Future<void> _saveWidget(Future<bool> result) async {
   if (await result) _homeWidgets.notifyListeners();
@@ -304,10 +310,14 @@ Future<bool?> _editWidget(
   BuildContext context,
   SharedPreferences prefs,
   String id,
-) => showDialog<bool>(
+) {
+  var previewing = false;
+  return showDialog<bool>(
   context: context,
+  barrierColor: Colors.transparent,
   builder: (context) => StatefulBuilder(
     builder: (context, refresh) {
+      if (previewing) return const SizedBox.shrink();
       final enabled = prefs.getStringList(_enabledKey) ?? [];
       Future<void> save(Future<bool> result) async {
         await _saveWidget(result);
@@ -336,16 +346,28 @@ Future<bool?> _editWidget(
           label: label,
           value: current,
           onPressed: () async {
-            final value = await editWidgetDimension(
-              context, title: label, unit: unit,
-              current: int.tryParse(current.replaceAll(unit, '')) ?? 0,
-              suggested: suggested, minimum: min, maximum: max,
-            );
-            if (value == null || !context.mounted) return;
-            final prefKey = 'arc_widget_${key}_$id';
-            await save(value == 0
-                ? prefs.remove(prefKey)
-                : prefs.setString(prefKey, '$value$unit'));
+            refresh(() => previewing = true);
+            try {
+              final value = await editWidgetDimension(
+                context, title: label, unit: unit,
+                current: int.tryParse(current.replaceAll(unit, '')) ?? 0,
+                suggested: suggested, minimum: min, maximum: max,
+                alignment: Alignment.bottomCenter,
+                onPreview: (value) {
+                  _dimensionDraft = (id, key, '$value$unit');
+                  _homeWidgets.notifyListeners();
+                },
+              );
+              if (value == null || !context.mounted) return;
+              final prefKey = 'arc_widget_${key}_$id';
+              await save(value == 0
+                  ? prefs.remove(prefKey)
+                  : prefs.setString(prefKey, '$value$unit'));
+            } finally {
+              _dimensionDraft = null;
+              _homeWidgets.notifyListeners();
+              if (context.mounted) refresh(() => previewing = false);
+            }
           },
         );
       }
@@ -377,7 +399,7 @@ Future<bool?> _editWidget(
                   '25 dp',
                   '48 dp',
                 ]),
-              choice('Border', 'border', const [
+              if (id != 'weather') choice('Border', 'border', const [
                 'Subtle',
                 'Off',
                 'Accent',
@@ -516,7 +538,8 @@ Future<bool?> _editWidget(
       );
     },
   ),
-);
+  );
+}
 
 class _WidgetChoice extends StatelessWidget {
   final String label, value;
@@ -1252,11 +1275,7 @@ class _ForecastCard extends StatelessWidget {
 
             ],
           ),
-          if (hourlyMode || dailyMode)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 4),
-              child: Divider(height: 1, color: tint.withLightness(.82).toColor().withValues(alpha: .26)),
-            ),
+          if (hourlyMode || dailyMode) const SizedBox(height: 8),
           if (hourlyMode)
             if (from < 0)
               const Text('Hourly data unavailable')
@@ -2947,7 +2966,7 @@ class _WidgetCardState extends State<_WidgetCard> {
                   alpha: widget.opacity.clamp(0, 100) / 100,
                 ),
                 borderRadius: BorderRadius.circular(radius),
-                border: active || border != 'Off'
+                border: widget.id != 'weather' && (active || border != 'Off')
                     ? Border.all(
                         color:
                             active || border == 'Accent' || border == 'Strong'

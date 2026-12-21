@@ -254,6 +254,11 @@ class ArcDisplayPage extends StatelessWidget {
         minimum: horizontal ? 160 : 72,
         maximum: horizontal ? 1200 : 650,
         automaticLabel: 'Use automatic size',
+        alignment: settings.saverWidgetPosition(kind).alignment.y < 0
+            ? Alignment.bottomCenter : Alignment.topCenter,
+        preview: (_, value) => ArcScreensaver(
+          dimensionPreview: (kind: kind, horizontal: horizontal, value: value),
+        ),
       );
       if (value == null || !context.mounted) return;
       if (horizontal) {
@@ -290,8 +295,9 @@ class ArcDisplayPage extends StatelessWidget {
       _choice('Background opacity', settings.saverWidgetOpacity(kind), [0, 15, 25, 35, 45, 60, 75, 90, 100],
           (value) => settings.setSaverWidgetOpacity(kind, value),
           label: (value) => value == 0 ? 'Transparent' : '$value%', adjustable: true),
-      _toggle('Show border', settings.saverWidgetBorder(kind),
-          (value) => settings.setSaverWidgetBorder(kind, value)),
+      if (kind != SaverWidgetKind.weather)
+        _toggle('Show border', settings.saverWidgetBorder(kind),
+            (value) => settings.setSaverWidgetBorder(kind, value)),
       if (kind == SaverWidgetKind.weather) ...[
         _toggle('Animate weather icons', settings.arcSaverWeatherAnimation, settings.setArcSaverWeatherAnimation),
         FocusableSettingsTile(

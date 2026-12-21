@@ -30,6 +30,12 @@ class FLauncherChannel {
 
   static VoidCallback? _homePressedHandler;
   static VoidCallback? _clockChangedHandler;
+  static VoidCallback? _backLongPressedHandler;
+
+  static void setBackLongPressedHandler(VoidCallback? handler) {
+    _backLongPressedHandler = handler;
+    _syncMethodCallHandler();
+  }
 
   /// Called when HOME is pressed while the launcher is already on screen.
   static void setHomePressedHandler(VoidCallback? onHomePressed) {
@@ -43,10 +49,10 @@ class FLauncherChannel {
     _syncMethodCallHandler();
   }
 
-  /// Both events share the method channel, whose call handler is a single
+  /// These events share the method channel, whose call handler is a single
   /// slot; dispatch every known method from one installed handler.
   static void _syncMethodCallHandler() {
-    if (_homePressedHandler == null && _clockChangedHandler == null) {
+    if (_homePressedHandler == null && _clockChangedHandler == null && _backLongPressedHandler == null) {
       _methodChannel.setMethodCallHandler(null);
       return;
     }
@@ -56,6 +62,8 @@ class FLauncherChannel {
           _homePressedHandler?.call();
         case 'clockChanged':
           _clockChangedHandler?.call();
+        case 'backLongPressed':
+          _backLongPressedHandler?.call();
       }
     });
   }

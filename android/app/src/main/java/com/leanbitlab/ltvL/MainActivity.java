@@ -39,6 +39,7 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
+import android.view.KeyEvent;
 import android.os.IBinder;
 import android.os.Looper;
 import android.provider.MediaStore;
@@ -129,6 +130,43 @@ public class MainActivity extends FlutterActivity {
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
 
     private MethodChannel methodChannel;
+    private boolean backHeld;
+    private boolean backLongPressed;
+    private final Runnable startScreensaverOnBackHold = () -> {
+        if (!backHeld || methodChannel == null) return;
+        backLongPressed = true;
+        methodChannel.invokeMethod("backLongPressed", null);
+    };
+
+    @Override
+    public boolean dispatchKeyEvent(KeyEvent event) {
+        if (event.getKeyCode() != KeyEvent.KEYCODE_BACK || methodChannel == null) {
+            return super.dispatchKeyEvent(event);
+        }
+        if (event.getAction() == KeyEvent.ACTION_DOWN) {
+            if (event.getRepeatCount() == 0) {
+                backHeld = true;
+                backLongPressed = false;
+                mainHandler.removeCallbacks(startScreensaverOnBackHold);
+                mainHandler.postDelayed(startScreensaverOnBackHold, 550);
+            }
+            return true;
+        }
+        if (event.getAction() == KeyEvent.ACTION_UP && backHeld) {
+            backHeld = false;
+            mainHandler.removeCallbacks(startScreensaverOnBackHold);
+            if (!backLongPressed && !event.isCanceled()) super.onBackPressed();
+            return true;
+        }
+        return super.dispatchKeyEvent(event);
+    }
+
+    @Override
+    protected void onPause() {
+        backHeld = false;
+        mainHandler.removeCallbacks(startScreensaverOnBackHold);
+        super.onPause();
+    }
 
     // Pending result of the ACTION_GET_CONTENT file-explorer pick; the Dart side
     // awaits it while the system picker is on screen.

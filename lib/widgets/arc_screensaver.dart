@@ -19,12 +19,17 @@ import 'tv_media_picker.dart';
 import 'wallpaper_video_background.dart';
 
 class ArcScreensaver extends StatelessWidget {
-  const ArcScreensaver({super.key});
+  const ArcScreensaver({super.key, this.dimensionPreview});
+
+  final ({SaverWidgetKind kind, bool horizontal, int value})? dimensionPreview;
+  static bool _showing = false;
 
   static Future<void> show(BuildContext context) {
+    if (_showing) return Future.value();
     final settings = context.read<SettingsService>();
     final wallpaper = context.read<WallpaperService>();
     final uhdPaper = context.read<UhdPaperScreensaver>();
+    _showing = true;
     return Navigator.of(context, rootNavigator: true).push<void>(
       MaterialPageRoute(
         builder: (_) => MultiProvider(
@@ -36,7 +41,7 @@ class ArcScreensaver extends StatelessWidget {
           child: const ArcScreensaver(),
         ),
       ),
-    );
+    ).whenComplete(() => _showing = false);
   }
 
   static Future<File> _mediaFile(bool video) async {
@@ -85,8 +90,9 @@ class ArcScreensaver extends StatelessWidget {
     return Scaffold(
       backgroundColor: Colors.black,
       body: Focus(
-        autofocus: true,
+        autofocus: dimensionPreview == null,
         onKeyEvent: (_, event) {
+          if (dimensionPreview != null) return KeyEventResult.ignored;
           // Ignore the release of the key used to start the preview.
           if (event is KeyDownEvent) {
             Navigator.of(context).pop();
@@ -96,7 +102,7 @@ class ArcScreensaver extends StatelessWidget {
         },
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
-          onTap: () => Navigator.of(context).pop(),
+          onTap: dimensionPreview == null ? () => Navigator.of(context).pop() : null,
           child: Stack(
             fit: StackFit.expand,
             children: [
@@ -107,7 +113,7 @@ class ArcScreensaver extends StatelessWidget {
                 ),
               ),
               for (final kind in SaverWidgetKind.values)
-                if (settings.saverWidgetEnabled(kind))
+                if (settings.saverWidgetEnabled(kind) || dimensionPreview?.kind == kind)
                   _widget(context, settings, kind),
             ],
           ),
@@ -124,15 +130,17 @@ class ArcScreensaver extends StatelessWidget {
       SaverWidgetKind.photos => 300.0,
       SaverWidgetKind.system => 320.0,
     };
-    final explicitWidth = settings.saverWidgetWidth(kind);
-    final explicitHeight = settings.saverWidgetHeight(kind);
+    final preview = dimensionPreview?.kind == kind ? dimensionPreview : null;
+    final explicitWidth = preview?.horizontal == true ? preview!.value : settings.saverWidgetWidth(kind);
+    final explicitHeight = preview?.horizontal == false ? preview!.value : settings.saverWidgetHeight(kind);
     final color = settings.saverWidgetColor(kind).color ??
         HSLColor.fromColor(context.watch<WallpaperService>().widgetAccent ?? const Color(0xFF354060))
             .withLightness(.18).toColor();
     final decoration = BoxDecoration(
       color: color.withValues(alpha: settings.saverWidgetOpacity(kind) / 100),
       borderRadius: BorderRadius.circular(16),
-      border: settings.saverWidgetBorder(kind) ? Border.all(color: Colors.white38) : null,
+      border: kind != SaverWidgetKind.weather && settings.saverWidgetBorder(kind)
+          ? Border.all(color: Colors.white38) : null,
     );
     final Widget contents = switch (kind) {
       SaverWidgetKind.weather => ScreensaverWeather(

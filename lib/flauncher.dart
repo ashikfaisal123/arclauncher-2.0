@@ -208,6 +208,9 @@ class _FLauncherState extends State<FLauncher> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     HardwareKeyboard.instance.addHandler(_onSaverKey);
     FLauncherChannel.setHomePressedHandler(_onHomePressed);
+    FLauncherChannel.setBackLongPressedHandler(() {
+      if (mounted && _appActive) unawaited(ArcScreensaver.show(context));
+    });
   }
 
   @override
@@ -215,6 +218,7 @@ class _FLauncherState extends State<FLauncher> with WidgetsBindingObserver {
     _pendingWallpaperChange?.cancel();
     _saverTimer?.cancel();
     HardwareKeyboard.instance.removeHandler(_onSaverKey);
+    FLauncherChannel.setBackLongPressedHandler(null);
     FLauncherChannel.setHomePressedHandler(null);
     WidgetsBinding.instance.removeObserver(this);
     _scrollController.dispose();
