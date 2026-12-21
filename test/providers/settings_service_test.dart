@@ -19,6 +19,7 @@
 //import 'dart:html';
 
 import 'package:arclauncher/models/home_icon_style.dart';
+import 'package:arclauncher/models/screensaver_widget_style.dart';
 import 'package:arclauncher/providers/settings_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -34,6 +35,30 @@ void main() async {
 
   setUp(() async {
     await sharedPreferences.clear();
+  });
+
+  test('widget appearance is independent across widgets and screens', () async {
+    await sharedPreferences.setInt('arc_widget_opacity_weather', 15);
+    await settingsService.setHomeWidgetContentOpacity('clock', 50);
+    await settingsService.setHomeWidgetBackgroundOpacity('clock', 25);
+    await settingsService.setHomeWidgetWallpaperBlend('clock', 35);
+    await settingsService.setHomeWidgetWallpaperBlend('installed:7', 55);
+    await settingsService.setHomeWidgetWallpaperBlend('weather', 70);
+    await settingsService.setSaverWidgetTextOpacity(SaverWidgetKind.clock, 65);
+    await settingsService.setSaverWidgetWallpaperBlend(SaverWidgetKind.clock, 75);
+    await sharedPreferences.reload();
+    final restored = SettingsService(sharedPreferences);
+    expect(restored.homeWidgetContentOpacity('clock'), 50);
+    expect(restored.homeWidgetBackgroundOpacity('clock'), 25);
+    expect(restored.homeWidgetWallpaperBlend('clock'), 35);
+    expect(restored.homeWidgetWallpaperBlend('installed:7'), 55);
+    expect(restored.homeWidgetWallpaperBlend('installed:8'), 0);
+    expect(restored.homeWeatherBackgroundOpacity, 15);
+    expect(restored.weatherWallpaperBlend(screensaver: false), 70);
+    expect(restored.saverWidgetTextOpacity(SaverWidgetKind.clock), 65);
+    expect(restored.saverWidgetWallpaperBlend(SaverWidgetKind.clock), 75);
+    expect(restored.saverWidgetWallpaperBlend(SaverWidgetKind.weather), 85);
+    restored.dispose();
   });
 
   test('Prism Glass controls preserve defaults and legacy glow', () async {

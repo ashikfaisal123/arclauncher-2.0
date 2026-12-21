@@ -304,20 +304,19 @@ class ArcDisplayPage extends StatelessWidget {
       _choice('Background opacity', settings.saverWidgetOpacity(kind), [0, 15, 25, 35, 45, 60, 75, 90, 100],
           (value) => settings.setSaverWidgetOpacity(kind, value),
           label: (value) => value == 0 ? 'Transparent' : '$value%', adjustable: true),
-      if (isClockOrDate || kind == SaverWidgetKind.weather)
-        _choice(kind == SaverWidgetKind.weather ? 'Text and icon opacity' : 'Text opacity',
+        _choice(kind == SaverWidgetKind.weather ? 'Text and icon opacity' : 'Content opacity',
             settings.saverWidgetTextOpacity(kind),
-            kind == SaverWidgetKind.weather ? [for (var value = 0; value <= 100; value += 5) value] : [25, 40, 55, 70, 85, 100],
+            [for (var value = 0; value <= 100; value += 5) value],
             (value) => settings.setSaverWidgetTextOpacity(kind, value),
             label: (value) => '$value%', adjustable: true),
+      _choice('Wallpaper color blend', settings.saverWidgetWallpaperBlend(kind),
+          [for (var value = 0; value <= 100; value += 5) value],
+          (value) => settings.setSaverWidgetWallpaperBlend(kind, value),
+          label: (value) => '$value%', adjustable: true),
       if (kind != SaverWidgetKind.weather)
         _toggle('Show border', settings.saverWidgetBorder(kind),
             (value) => settings.setSaverWidgetBorder(kind, value)),
       if (kind == SaverWidgetKind.weather) ...[
-        _choice('Wallpaper color blend', settings.weatherWallpaperBlend(screensaver: true),
-            [for (var value = 0; value <= 100; value += 5) value],
-            (value) => settings.setWeatherWallpaperBlend(value, screensaver: true),
-            label: (value) => '$value%', adjustable: true),
         _toggle('Animate weather icons', settings.arcSaverWeatherAnimation, settings.setArcSaverWeatherAnimation),
         FocusableSettingsTile(
           title: const Text('Weather location'),

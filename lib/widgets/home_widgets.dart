@@ -246,7 +246,7 @@ class _OpacityButtons extends StatelessWidget {
     mainAxisAlignment: MainAxisAlignment.spaceBetween,
     children: [
       IconButton(
-        tooltip: 'More transparent',
+        tooltip: 'Decrease $label',
         onPressed: opacity == 0
             ? null
             : () => change((opacity - 5).clamp(0, 100).toInt()),
@@ -254,7 +254,7 @@ class _OpacityButtons extends StatelessWidget {
       ),
       Flexible(child: Text('$label $opacity%')),
       IconButton(
-        tooltip: 'Less transparent',
+        tooltip: 'Increase $label',
         onPressed: opacity == 100
             ? null
             : () => change((opacity + 5).clamp(0, 100).toInt()),
@@ -324,7 +324,7 @@ Future<bool?> _editWidget(
   builder: (context) => StatefulBuilder(
     builder: (context, refresh) {
       if (previewing) return const SizedBox.shrink();
-      final settings = id == 'weather' ? context.watch<SettingsService>() : null;
+      final settings = context.watch<SettingsService>();
       final enabled = prefs.getStringList(_enabledKey) ?? [];
       Future<void> save(Future<bool> result) async {
         await _saveWidget(result);
@@ -528,28 +528,21 @@ Future<bool?> _editWidget(
                 ),
 
               ],
-              if (settings != null) ...[
-                _OpacityButtons(
-                  label: 'Text and icons',
-                  opacity: settings.homeWeatherOpacity,
-                  change: settings.setHomeWeatherOpacity,
-                ),
-                _OpacityButtons(
-                  opacity: settings.homeWeatherBackgroundOpacity,
-                  change: settings.setHomeWeatherBackgroundOpacity,
-                ),
-                _OpacityButtons(
-                  label: 'Wallpaper color blend',
-                  opacity: settings.weatherWallpaperBlend(screensaver: false),
-                  change: (value) =>
-                      settings.setWeatherWallpaperBlend(value, screensaver: false),
-                ),
-              ] else
-                _OpacityButtons(
-                  opacity: prefs.getInt('arc_widget_opacity_$id') ?? 35,
-                  change: (value) =>
-                      save(prefs.setInt('arc_widget_opacity_$id', value)),
-                ),
+              _OpacityButtons(
+                label: 'Content opacity',
+                opacity: settings.homeWidgetContentOpacity(id),
+                change: (value) => settings.setHomeWidgetContentOpacity(id, value),
+              ),
+              _OpacityButtons(
+                label: 'Background opacity',
+                opacity: settings.homeWidgetBackgroundOpacity(id),
+                change: (value) => settings.setHomeWidgetBackgroundOpacity(id, value),
+              ),
+              _OpacityButtons(
+                label: 'Wallpaper color blend',
+                opacity: settings.homeWidgetWallpaperBlend(id),
+                change: (value) => settings.setHomeWidgetWallpaperBlend(id, value),
+              ),
             ],
           ),
         ),
@@ -1945,7 +1938,6 @@ class _HomeWidgetShelfState extends State<HomeWidgetShelf> {
         id: id,
         prefs: prefs,
         onFocused: widget.onFocused,
-        opacity: prefs.getInt('arc_widget_opacity_$id') ?? 35,
         city: prefs.getString(_cityKey) ?? '',
         photos: prefs.getStringList(_photoKey) ?? [],
         moving: moving,
@@ -2193,7 +2185,6 @@ class _WidgetCard extends StatefulWidget {
   final VoidCallback onStartMove;
   final KeyEventResult Function(KeyEvent) onMoveKey;
   final VoidCallback onFocused;
-  final int opacity;
   final String city;
   final List<String> photos;
   const _WidgetCard({
@@ -2204,7 +2195,6 @@ class _WidgetCard extends StatefulWidget {
     required this.onStartMove,
     required this.onMoveKey,
     required this.onFocused,
-    required this.opacity,
     required this.city,
     required this.photos,
   });
@@ -2870,7 +2860,7 @@ class _WidgetCardState extends State<_WidgetCard> {
     );
   }
 
-  Widget _photoContent() {
+  Widget _photoContent(Color? tint) {
     if (widget.photos.isEmpty)
       return const Text('Press OK twice to add photos');
     final path =
@@ -2913,6 +2903,8 @@ class _WidgetCardState extends State<_WidgetCard> {
               File(path),
               key: ValueKey(path),
               width: double.infinity,
+              color: tint,
+              colorBlendMode: BlendMode.srcATop,
               fit: _style == 'Fit' || _style == 'Framed'
                   ? BoxFit.contain
                   : BoxFit.cover,
@@ -2933,14 +2925,24 @@ class _WidgetCardState extends State<_WidgetCard> {
   Widget build(BuildContext context) {
     final title = _widgetInfo(widget.prefs, widget.id);
     final now = DateTime.now();
-    final (background, themeAccent) =
+    final (themeBackground, themeAccent) =
         _themes[_option(widget.prefs, widget.id, 'theme', 'Arc')] ??
         _themes['Arc']!;
-    final accent =
-        context.select<WallpaperService, Color?>(
-          (wallpaper) => wallpaper.widgetAccent,
-        ) ??
-        themeAccent;
+    final id = widget.id;
+    final (contentOpacity, backgroundOpacity, wallpaperBlend) =
+        context.select<SettingsService, (int, int, int)>((settings) => (
+          settings.homeWidgetContentOpacity(id),
+          settings.homeWidgetBackgroundOpacity(id),
+          settings.homeWidgetWallpaperBlend(id),
+        ));
+    final wallpaper = context.select<WallpaperService, Color?>(
+      (wallpaper) => wallpaper.widgetAccent,
+    );
+    final blend = wallpaperBlend / 100;
+    final accent = Color.lerp(themeAccent, wallpaper ?? themeAccent, blend)!;
+    final background = wallpaper == null || id == 'weather' ? themeBackground
+        : Color.lerp(themeBackground, HSLColor.fromColor(wallpaper)
+            .withLightness(.18).toColor(), blend * .45)!;
     final radius = switch (_option(
       widget.prefs,
       widget.id,
@@ -3018,14 +3020,10 @@ class _WidgetCardState extends State<_WidgetCard> {
                       onEdit: _openEditor,
                     ),
             'music' => _musicContent(accent),
-            'photos' => _photoContent(),
+            'photos' => _photoContent(wallpaper?.withValues(alpha: blend * .22)),
             _ => _metrics(accent),
           };
     final active = _focused;
-    final (contentOpacity, backgroundOpacity) = widget.id == 'weather'
-        ? context.select<SettingsService, (int, int)>((settings) =>
-            (settings.homeWeatherOpacity, settings.homeWeatherBackgroundOpacity))
-        : (100, widget.opacity);
     return Focus(
         focusNode: _cardFocus,
         skipTraversal: true,

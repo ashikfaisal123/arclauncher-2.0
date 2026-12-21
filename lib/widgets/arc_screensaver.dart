@@ -100,10 +100,10 @@ class _ArcScreensaverState extends State<ArcScreensaver> {
   late final _videoFile = ArcScreensaver._mediaFile(true);
   String? _backgroundMode;
   ImageProvider? _sampledImage;
-  Color? _weatherAccent;
+  Color? _wallpaperAccent;
   int _paletteRequest = 0;
 
-  void _sampleWeatherWallpaper(ImageProvider? image) {
+  void _sampleWallpaper(ImageProvider? image) {
     if (image == _sampledImage) return;
     _sampledImage = image;
     final request = ++_paletteRequest;
@@ -112,8 +112,8 @@ class _ArcScreensaverState extends State<ArcScreensaver> {
       final accent = image == null
           ? null
           : await WallpaperService.stillWallpaperAccent(image);
-      if (mounted && request == _paletteRequest && accent != _weatherAccent) {
-        setState(() => _weatherAccent = accent);
+      if (mounted && request == _paletteRequest && accent != _wallpaperAccent) {
+        setState(() => _wallpaperAccent = accent);
       }
     });
   }
@@ -127,13 +127,14 @@ class _ArcScreensaverState extends State<ArcScreensaver> {
     if (_backgroundMode != mode) {
       _backgroundMode = mode;
       _sampledImage = null;
-      _weatherAccent = null;
+      _wallpaperAccent = null;
       _paletteRequest++;
     }
-    final weatherVisible = settings.saverWidgetEnabled(SaverWidgetKind.weather) ||
-        dimensionPreview?.kind == SaverWidgetKind.weather;
-    if (weatherVisible && mode == SettingsService.uhdPaperSaverBackground) {
-      _sampleWeatherWallpaper(context.select<UhdPaperScreensaver, ImageProvider?>(
+    final samplePalette = SaverWidgetKind.values.any((kind) =>
+        (settings.saverWidgetEnabled(kind) || dimensionPreview?.kind == kind) &&
+        settings.saverWidgetWallpaperBlend(kind) > 0);
+    if (samplePalette && mode == SettingsService.uhdPaperSaverBackground) {
+      _sampleWallpaper(context.select<UhdPaperScreensaver, ImageProvider?>(
         (source) => source.image,
       ));
     }
@@ -162,7 +163,7 @@ class _ArcScreensaverState extends State<ArcScreensaver> {
           child: Stack(
             fit: StackFit.expand,
             children: [
-              _background(context, mode, weatherVisible),
+              _background(context, mode, samplePalette),
               ColoredBox(
                 color: Colors.black.withValues(
                   alpha: settings.arcSaverDim / 100,
@@ -191,37 +192,45 @@ class _ArcScreensaverState extends State<ArcScreensaver> {
     final preview = dimensionPreview?.kind == kind ? dimensionPreview : null;
     final explicitWidth = preview?.horizontal == true ? preview!.value : settings.saverWidgetWidth(kind);
     final explicitHeight = preview?.horizontal == false ? preview!.value : settings.saverWidgetHeight(kind);
-    final color = settings.saverWidgetColor(kind).color ??
-        HSLColor.fromColor(context.watch<WallpaperService>().widgetAccent ?? const Color(0xFF354060))
-            .withLightness(.18).toColor();
+    final homeAccent = context.select<WallpaperService, Color?>((service) => service.widgetAccent);
+    final saverAccent = _backgroundMode == 'Black'
+        ? const Color(0xFF909090)
+        : _wallpaperAccent;
+    final wallpaperAccent = saverAccent ?? homeAccent;
+    final blend = settings.saverWidgetWallpaperBlend(kind) / 100;
+    final baseColor = settings.saverWidgetColor(kind).color ??
+        HSLColor.fromColor(homeAccent ?? const Color(0xFF354060)).withLightness(.18).toColor();
+    final color = kind == SaverWidgetKind.weather || wallpaperAccent == null ? baseColor
+        : Color.lerp(baseColor,
+            HSLColor.fromColor(wallpaperAccent).withLightness(.18).toColor(), blend)!;
+    final theme = Theme.of(context);
+    final textTint = wallpaperAccent == null ? null : Color.lerp(
+      theme.colorScheme.onSurface,
+      HSLColor.fromColor(wallpaperAccent).withLightness(.82).toColor(),
+      blend,
+    );
     final decoration = BoxDecoration(
       color: color.withValues(alpha: settings.saverWidgetOpacity(kind) / 100),
       borderRadius: settings.saverWidgetShape(kind).radius,
       border: kind != SaverWidgetKind.weather && settings.saverWidgetBorder(kind)
           ? Border.all(color: Colors.white38) : null,
     );
-    final Widget contents = switch (kind) {
+    final contentOpacity = settings.saverWidgetTextOpacity(kind).clamp(0, 100) / 100;
+    final Widget content = switch (kind) {
       SaverWidgetKind.weather => ScreensaverWeather(
         layout: layout,
         animate: settings.arcSaverWeatherAnimation,
-        contentOpacity: settings.saverWidgetTextOpacity(kind).clamp(0, 100) / 100,
-        wallpaperBlend: settings.weatherWallpaperBlend(screensaver: true) / 100,
-        wallpaperAccent: _backgroundMode == 'Black'
-            ? const Color(0xFF909090)
-            : _weatherAccent,
+        contentOpacity: contentOpacity,
+        wallpaperBlend: blend,
+        wallpaperAccent: saverAccent,
         decoration: explicitHeight == 0 ? decoration : const BoxDecoration(),
       ),
-      SaverWidgetKind.clock => Opacity(
-        opacity: settings.saverWidgetTextOpacity(kind) / 100,
-        child: AlternativeLauncherView(
+      SaverWidgetKind.clock => AlternativeLauncherView(
           compact: true,
           showDate: settings.saverDateMode == SaverDateMode.linked &&
               dimensionPreview?.kind != SaverWidgetKind.date,
-        ),
       ),
-      SaverWidgetKind.date => Opacity(
-        opacity: settings.saverWidgetTextOpacity(kind) / 100,
-        child: Center(
+      SaverWidgetKind.date => Center(
           child: ScreensaverDateText(
             format: switch (layout) {
               'Full date' => 'EEEE, MMMM d',
@@ -232,7 +241,6 @@ class _ArcScreensaverState extends State<ArcScreensaver> {
             },
             fontSize: 40,
           ),
-        ),
       ),
       SaverWidgetKind.photos => SizedBox(
         height: width * 9 / 16,
@@ -242,11 +250,24 @@ class _ArcScreensaverState extends State<ArcScreensaver> {
             key: ValueKey(settings.saverPhotoWidgetSeconds),
             seconds: settings.saverPhotoWidgetSeconds,
             fit: layout == 'Fit entire photo' ? BoxFit.contain : BoxFit.cover,
+            tint: wallpaperAccent?.withValues(alpha: blend * .22),
           ),
         ),
       ),
       SaverWidgetKind.system => ScreensaverSystemMonitor(layout: layout),
     };
+    final Widget contents = kind == SaverWidgetKind.weather ? content : Opacity(
+      opacity: contentOpacity,
+      child: textTint == null || blend == 0 ? content : Theme(
+        data: theme.copyWith(textTheme: theme.textTheme.apply(
+          bodyColor: textTint, displayColor: textTint,
+        )),
+        child: DefaultTextStyle.merge(
+          style: TextStyle(color: textTint),
+          child: content,
+        ),
+      ),
+    );
     final card = kind == SaverWidgetKind.weather || explicitHeight > 0 ? contents : DecoratedBox(
       decoration: decoration,
       child: Padding(padding: const EdgeInsets.all(12), child: contents),
@@ -274,7 +295,7 @@ class _ArcScreensaverState extends State<ArcScreensaver> {
     );
   }
 
-  Widget _background(BuildContext context, String mode, bool weatherVisible) {
+  Widget _background(BuildContext context, String mode, bool samplePalette) {
     if (mode == 'Black') return const SizedBox.expand();
     if (mode == SettingsService.videoFolderSaverBackground) {
       final options = context.select<SettingsService, VideoFolderOptions>(
@@ -293,7 +314,7 @@ class _ArcScreensaverState extends State<ArcScreensaver> {
       return _SaverSlideshow(
         key: ValueKey(seconds),
         seconds: seconds,
-        onPhoto: weatherVisible ? _sampleWeatherWallpaper : null,
+        onPhoto: samplePalette ? _sampleWallpaper : null,
       );
     }
     if (mode == 'Wallpaper') {
@@ -319,7 +340,9 @@ class _ArcScreensaverState extends State<ArcScreensaver> {
       builder: (context, snapshot) {
         final file = snapshot.data;
         if (file == null || !file.existsSync()) return const SizedBox.expand();
-        if (!video && weatherVisible) _sampleWeatherWallpaper(FileImage(file));
+        if (!video && samplePalette && mode == _backgroundMode) {
+          _sampleWallpaper(FileImage(file));
+        }
         return video
             ? WallpaperVideoBackground(file: file)
             : Image.file(
@@ -518,11 +541,13 @@ class _SaverSlideshow extends StatefulWidget {
     required this.seconds,
     this.fit = BoxFit.cover,
     this.onPhoto,
+    this.tint,
   });
 
   final int seconds;
   final BoxFit fit;
   final ValueChanged<ImageProvider>? onPhoto;
+  final Color? tint;
 
   @override
   State<_SaverSlideshow> createState() => _SaverSlideshowState();
@@ -563,6 +588,8 @@ class _SaverSlideshowState extends State<_SaverSlideshow> {
           child: Image(
             image: image,
             fit: widget.fit,
+            color: widget.tint,
+            colorBlendMode: BlendMode.srcATop,
             errorBuilder: (_, _, _) => const SizedBox.expand(),
           ),
         ),

@@ -201,15 +201,38 @@ class SettingsService extends ChangeNotifier {
   SettingsService(this._sharedPreferences);
 
   int get homeIconOpacity => (_sharedPreferences.getInt('home_icon_opacity') ?? 100).clamp(0, 100);
-  int get homeWeatherOpacity =>
-      (_sharedPreferences.getInt('arc_widget_content_opacity_weather') ?? 100).clamp(0, 100);
-  int get homeWeatherBackgroundOpacity =>
-      (_sharedPreferences.getInt('arc_widget_opacity_weather') ?? 35).clamp(0, 100);
+  int get homeWeatherOpacity => homeWidgetContentOpacity('weather');
+  int get homeWeatherBackgroundOpacity => homeWidgetBackgroundOpacity('weather');
 
   Future<void> setHomeWeatherOpacity(int value) =>
-      _setDisplayInt('arc_widget_content_opacity_weather', value.clamp(0, 100));
+      setHomeWidgetContentOpacity('weather', value);
   Future<void> setHomeWeatherBackgroundOpacity(int value) =>
-      _setDisplayInt('arc_widget_opacity_weather', value.clamp(0, 100));
+      setHomeWidgetBackgroundOpacity('weather', value);
+
+  int homeWidgetContentOpacity(String id) =>
+      (_sharedPreferences.getInt('arc_widget_content_opacity_$id') ?? 100).clamp(0, 100);
+  int homeWidgetBackgroundOpacity(String id) =>
+      (_sharedPreferences.getInt('arc_widget_opacity_$id') ?? 35).clamp(0, 100);
+  int homeWidgetWallpaperBlend(String id) => id == 'weather'
+      ? weatherWallpaperBlend(screensaver: false)
+      : (_sharedPreferences.getInt('arc_widget_wallpaper_blend_$id') ??
+          (id == 'photos' || id.startsWith('installed:') ? 0 : 100)).clamp(0, 100);
+
+  Future<void> setHomeWidgetContentOpacity(String id, int value) =>
+      _setDisplayInt('arc_widget_content_opacity_$id', value.clamp(0, 100));
+  Future<void> setHomeWidgetBackgroundOpacity(String id, int value) =>
+      _setDisplayInt('arc_widget_opacity_$id', value.clamp(0, 100));
+  Future<void> setHomeWidgetWallpaperBlend(String id, int value) => id == 'weather'
+      ? setWeatherWallpaperBlend(value, screensaver: false)
+      : _setDisplayInt('arc_widget_wallpaper_blend_$id', value.clamp(0, 100));
+
+  int saverWidgetWallpaperBlend(SaverWidgetKind kind) => kind == SaverWidgetKind.weather
+      ? weatherWallpaperBlend(screensaver: true)
+      : (_sharedPreferences.getInt(_saverWidgetKey(kind, 'wallpaper_blend')) ?? 0).clamp(0, 100);
+  Future<void> setSaverWidgetWallpaperBlend(SaverWidgetKind kind, int value) =>
+      kind == SaverWidgetKind.weather
+          ? setWeatherWallpaperBlend(value, screensaver: true)
+          : _setDisplayInt(_saverWidgetKey(kind, 'wallpaper_blend'), value.clamp(0, 100));
 
   int weatherWallpaperBlend({required bool screensaver}) =>
       (_sharedPreferences.getInt(_weatherBlendKey(screensaver)) ?? 85).clamp(0, 100);
