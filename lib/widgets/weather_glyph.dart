@@ -65,7 +65,7 @@ class _WeatherIconMotionState extends State<WeatherIconMotion>
     with SingleTickerProviderStateMixin {
   late final AnimationController _clock = AnimationController(
     vsync: this,
-    duration: const Duration(seconds: 6),
+    duration: const Duration(seconds: 8),
   );
 
   @override
@@ -199,6 +199,8 @@ class _WeatherPainter extends CustomPainter {
     );
     canvas.scale(scale);
 
+    if (size.shortestSide >= 48) _atmosphere(canvas, t);
+
     switch (sky) {
       case WeatherSky.sun:
         _sun(canvas, const Offset(50, 50), 21, t);
@@ -235,6 +237,36 @@ class _WeatherPainter extends CustomPainter {
   }
 
   static double _wave(double t) => math.sin(t * _turn);
+
+  void _atmosphere(Canvas canvas, double t) {
+    final tone = switch (sky) {
+      WeatherSky.sun || WeatherSky.partly => _gold,
+      WeatherSky.moon || WeatherSky.partlyNight || WeatherSky.storm => const Color(0xFF9E9AFF),
+      _ => _air,
+    };
+    const center = Offset(50, 49);
+    final bounds = Rect.fromCircle(center: center, radius: 49);
+    canvas.drawCircle(
+      center, 49,
+      Paint()..shader = RadialGradient(
+        colors: [tone.withValues(alpha: .22), tone.withValues(alpha: .08), tone.withAlpha(0)],
+        stops: const [0, .60, 1],
+      ).createShader(bounds),
+    );
+    final ring = Rect.fromCircle(center: center, radius: 43);
+    canvas.drawArc(
+      ring, t * _turn - 1.2, 1.55, false,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = .85
+        ..strokeCap = StrokeCap.round
+        ..shader = SweepGradient(
+          transform: GradientRotation(t * _turn - 1.2),
+          colors: [tone.withAlpha(0), tone.withValues(alpha: .58), tone.withAlpha(0)],
+          stops: const [0, .2, .42],
+        ).createShader(ring),
+    );
+  }
 
   void _sun(Canvas canvas, Offset center, double radius, double t) {
     final halo = radius * (1.72 + _wave(t) * 0.06);
@@ -278,6 +310,14 @@ class _WeatherPainter extends CustomPainter {
           stops: [0, 0.49, 1],
         ).createShader(disc),
     );
+    canvas.drawArc(
+      disc.deflate(radius * .11), -math.pi * .93, math.pi * .64, false,
+      Paint()
+        ..color = const Color(0xBFFFFAEC)
+        ..strokeWidth = radius * .08
+        ..strokeCap = StrokeCap.round
+        ..style = PaintingStyle.stroke,
+    );
   }
 
   void _moon(Canvas canvas, Offset center, double radius, double t) {
@@ -309,11 +349,14 @@ class _WeatherPainter extends CustomPainter {
     ];
     for (var i = 0; i < stars.length; i++) {
       final brightness = 0.58 + _wave(t + i * 0.24) * 0.24;
-      canvas.drawCircle(
-        stars[i],
-        i == 1 ? 0.052 : 0.042,
-        Paint()..color = _ice.withValues(alpha: brightness),
-      );
+      final star = stars[i];
+      final length = .06 + brightness * .09;
+      final sparkle = Paint()
+        ..color = _ice.withValues(alpha: brightness)
+        ..strokeWidth = .03
+        ..strokeCap = StrokeCap.round;
+      canvas.drawLine(star - Offset(length, 0), star + Offset(length, 0), sparkle);
+      canvas.drawLine(star - Offset(0, length), star + Offset(0, length), sparkle);
     }
     canvas.restore();
   }
@@ -353,6 +396,20 @@ class _WeatherPainter extends CustomPainter {
           stops: const [0, 0.33, 0.69, 1],
         ).createShader(bounds),
     );
+    if (!bank) {
+      canvas.save();
+      canvas.clipPath(_cloud);
+      const sheen = Rect.fromLTRB(18, 18, 86, 58);
+      canvas.drawOval(
+        sheen,
+        Paint()..shader = const RadialGradient(
+          center: Alignment(-.30, -.72),
+          colors: [Color(0x9AEBF8FF), Color(0x307BBAEF), Color(0x007BBAEF)],
+          stops: [0, .49, 1],
+        ).createShader(sheen),
+      );
+      canvas.restore();
+    }
     // The broad blue rim and fine highlight sit over the shaded cloud.
     canvas.drawPath(
       _cloud,
@@ -379,10 +436,11 @@ class _WeatherPainter extends CustomPainter {
     required bool snow,
     required bool storm,
   }) {
-    for (var i = 0; i < (snow ? 5 : 6); i++) {
-      final progress = (t * (snow ? 2 : 4) + i * 0.21) % 1;
+    final count = snow ? 6 : storm ? 9 : 8;
+    for (var i = 0; i < count; i++) {
+      final progress = (t * (snow ? 2 : (i.isEven ? 6 : 8)) + i * 0.19) % 1;
       final alpha = math.sin(progress * math.pi) * 0.86 + 0.14;
-      final x = 22.0 + i * (snow ? 13 : 11);
+      final x = 20.0 + i * (62 / (count - 1));
       final y = 64.0 + progress * 24;
       if (snow) {
         final center = Offset(x + _wave(progress + i * 0.1) * 4, y);
@@ -397,7 +455,7 @@ class _WeatherPainter extends CustomPainter {
         }
       } else {
         final end = Offset(x - 3.3 * progress, y + 5);
-        final start = end + const Offset(3.5, -7.5);
+        final start = end + Offset(i.isEven ? 4 : 5, i.isEven ? -7 : -10);
         canvas.drawLine(
           start,
           end,

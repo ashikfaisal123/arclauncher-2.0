@@ -1134,9 +1134,16 @@ class _ForecastCard extends StatelessWidget {
       (service) => service?.widgetAccent,
     ) ?? accent;
     final tint = HSLColor.fromColor(wallpaperTint);
+    const textShadow = [Shadow(color: Colors.black87, blurRadius: 3, offset: Offset(0, 1))];
+    final caption = TextStyle(
+      color: tint.withLightness(.88).toColor(),
+      fontSize: 12,
+      fontWeight: FontWeight.w600,
+      shadows: textShadow,
+    );
     final labelStyle = TextStyle(
-      color: tint.withLightness(.80).toColor(),
-      fontSize: 11,
+      color: tint.withLightness(.91).toColor(),
+      fontSize: 12,
       fontWeight: FontWeight.w700,
       fontFeatures: const [FontFeature.tabularFigures()],
       shadows: const [],
@@ -1168,12 +1175,12 @@ class _ForecastCard extends StatelessWidget {
       WeatherSky sky, {
       int? hourOffset,
     }) => Expanded(
-      child: Column(
+          child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
           forecastLabel(label),
           LayoutBuilder(
-            builder: (context, constraints) => WallpaperGlass(child: WeatherGlyph(
+            builder: (context, constraints) => WeatherGlyph(
               sky,
               size: math.min(
                 constraints.maxWidth,
@@ -1181,7 +1188,7 @@ class _ForecastCard extends StatelessWidget {
               ),
               animated: hourOffset != null,
               phaseOffset: (hourOffset ?? 0) * 0.17,
-            )),
+            ),
           ),
           forecastLabel(value),
         ],
@@ -1195,13 +1202,13 @@ class _ForecastCard extends StatelessWidget {
         children: [
           Row(
             children: [
-              WallpaperGlass(child: WeatherGlyph(
+              WeatherGlyph(
                 sky,
                 size: hourlyMode || dailyMode
-                    ? 52
-                    : (style == 'Minimal' ? 48 : 64),
-              )),
-              const SizedBox(width: 9),
+                    ? 58
+                    : (style == 'Minimal' ? 48 : 70),
+              ),
+              const SizedBox(width: 10),
               Expanded(
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
@@ -1209,33 +1216,47 @@ class _ForecastCard extends StatelessWidget {
                   children: [
                     WeatherSourceHeading(
                       onDoubleTap: onEdit,
-                      child: WallpaperGlass(child: Text(
-                        "$place · ${temp(current['temperature_2m'])}$unit",
+                      child: Text(
+                        place,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: accent,
-                          fontSize: 18,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      )),
+                        style: caption,
+                      ),
                     ),
-                    if (!hourlyMode && !dailyMode)
-                      WallpaperGlass(child: Text(
-                        style == 'Details'
-                            ? "$summary · ${current['relative_humidity_2m'] ?? '–'}% humidity · Wind ${current['wind_speed_10m'] ?? '–'} km/h"
-                            : style == 'Minimal'
-                            ? summary
-                            : "$summary · Feels ${temp(current['apparent_temperature'])}$unit",
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                      )),
+                    Text(
+                      "${temp(current['temperature_2m'])}$unit",
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: tint.withLightness(.96).toColor(),
+                        fontSize: style == 'Minimal' ? 24 : 30,
+                        height: 1.06,
+                        fontWeight: FontWeight.w600,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                        shadows: textShadow,
+                      ),
+                    ),
+                    Text(
+                      style == 'Details'
+                          ? "$summary · ${current['relative_humidity_2m'] ?? '–'}% humidity · Wind ${current['wind_speed_10m'] ?? '–'} km/h"
+                          : style == 'Minimal' || hourlyMode || dailyMode
+                          ? summary
+                          : "$summary · Feels ${temp(current['apparent_temperature'])}$unit",
+                      maxLines: style == 'Details' ? 2 : 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: caption,
+                    ),
                   ],
                 ),
               ),
 
             ],
           ),
+          if (hourlyMode || dailyMode)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: Divider(height: 1, color: tint.withLightness(.82).toColor().withValues(alpha: .26)),
+            ),
           if (hourlyMode)
             if (from < 0)
               const Text('Hourly data unavailable')
