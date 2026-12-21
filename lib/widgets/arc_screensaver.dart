@@ -18,7 +18,7 @@ import 'screensaver_system_monitor.dart';
 import 'tv_media_picker.dart';
 import 'wallpaper_video_background.dart';
 
-class ArcScreensaver extends StatelessWidget {
+class ArcScreensaver extends StatefulWidget {
   const ArcScreensaver({
     super.key,
     this.dimensionPreview,
@@ -92,8 +92,51 @@ class ArcScreensaver extends StatelessWidget {
   }
 
   @override
+  State<ArcScreensaver> createState() => _ArcScreensaverState();
+}
+
+class _ArcScreensaverState extends State<ArcScreensaver> {
+  late final _photoFile = ArcScreensaver._mediaFile(false);
+  late final _videoFile = ArcScreensaver._mediaFile(true);
+  String? _backgroundMode;
+  ImageProvider? _sampledImage;
+  Color? _weatherAccent;
+  int _paletteRequest = 0;
+
+  void _sampleWeatherWallpaper(ImageProvider? image) {
+    if (image == _sampledImage) return;
+    _sampledImage = image;
+    final request = ++_paletteRequest;
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted || request != _paletteRequest) return;
+      final accent = image == null
+          ? null
+          : await WallpaperService.stillWallpaperAccent(image);
+      if (mounted && request == _paletteRequest && accent != _weatherAccent) {
+        setState(() => _weatherAccent = accent);
+      }
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
     final settings = context.watch<SettingsService>();
+    final dimensionPreview = widget.dimensionPreview;
+    final onBack = widget.onBack;
+    final mode = widget.previewBackground ?? settings.arcSaverBackground;
+    if (_backgroundMode != mode) {
+      _backgroundMode = mode;
+      _sampledImage = null;
+      _weatherAccent = null;
+      _paletteRequest++;
+    }
+    final weatherVisible = settings.saverWidgetEnabled(SaverWidgetKind.weather) ||
+        dimensionPreview?.kind == SaverWidgetKind.weather;
+    if (weatherVisible && mode == SettingsService.uhdPaperSaverBackground) {
+      _sampleWeatherWallpaper(context.select<UhdPaperScreensaver, ImageProvider?>(
+        (source) => source.image,
+      ));
+    }
     return Scaffold(
       backgroundColor: Colors.black,
       body: Focus(
@@ -105,7 +148,7 @@ class ArcScreensaver extends StatelessWidget {
             final key = event.logicalKey;
             if (onBack != null && (key == LogicalKeyboardKey.escape ||
                 key == LogicalKeyboardKey.goBack || key == LogicalKeyboardKey.gameButtonB)) {
-              onBack!();
+              onBack();
             } else {
               Navigator.of(context).pop();
             }
@@ -119,7 +162,7 @@ class ArcScreensaver extends StatelessWidget {
           child: Stack(
             fit: StackFit.expand,
             children: [
-              _background(context, previewBackground ?? settings.arcSaverBackground),
+              _background(context, mode, weatherVisible),
               ColoredBox(
                 color: Colors.black.withValues(
                   alpha: settings.arcSaverDim / 100,
@@ -136,6 +179,7 @@ class ArcScreensaver extends StatelessWidget {
   }
 
   Widget _widget(BuildContext context, SettingsService settings, SaverWidgetKind kind) {
+    final dimensionPreview = widget.dimensionPreview;
     final layout = settings.saverWidgetLayout(kind);
     final width = switch (kind) {
       SaverWidgetKind.weather => layout == 'Current conditions' ? 345.0 : 460.0,
@@ -160,6 +204,9 @@ class ArcScreensaver extends StatelessWidget {
       SaverWidgetKind.weather => ScreensaverWeather(
         layout: layout,
         animate: settings.arcSaverWeatherAnimation,
+        wallpaperAccent: _backgroundMode == 'Black'
+            ? const Color(0xFF909090)
+            : _weatherAccent,
         decoration: explicitHeight == 0 ? decoration : const BoxDecoration(),
       ),
       SaverWidgetKind.clock => Opacity(
@@ -225,7 +272,7 @@ class ArcScreensaver extends StatelessWidget {
     );
   }
 
-  Widget _background(BuildContext context, String mode) {
+  Widget _background(BuildContext context, String mode, bool weatherVisible) {
     if (mode == 'Black') return const SizedBox.expand();
     if (mode == SettingsService.videoFolderSaverBackground) {
       final options = context.select<SettingsService, VideoFolderOptions>(
@@ -241,7 +288,11 @@ class ArcScreensaver extends StatelessWidget {
     }
     if (mode == 'Slideshow') {
       final seconds = context.watch<SettingsService>().arcSaverSlideSeconds;
-      return _SaverSlideshow(key: ValueKey(seconds), seconds: seconds);
+      return _SaverSlideshow(
+        key: ValueKey(seconds),
+        seconds: seconds,
+        onPhoto: weatherVisible ? _sampleWeatherWallpaper : null,
+      );
     }
     if (mode == 'Wallpaper') {
       final wallpaper = context.watch<WallpaperService>();
@@ -262,10 +313,11 @@ class ArcScreensaver extends StatelessWidget {
     }
     final video = mode == 'Video';
     return FutureBuilder<File>(
-      future: _mediaFile(video),
+      future: video ? _videoFile : _photoFile,
       builder: (context, snapshot) {
         final file = snapshot.data;
         if (file == null || !file.existsSync()) return const SizedBox.expand();
+        if (!video && weatherVisible) _sampleWeatherWallpaper(FileImage(file));
         return video
             ? WallpaperVideoBackground(file: file)
             : Image.file(
@@ -459,10 +511,16 @@ class _UhdPaperBackgroundState extends State<_UhdPaperBackground> {
 }
 
 class _SaverSlideshow extends StatefulWidget {
-  const _SaverSlideshow({super.key, required this.seconds, this.fit = BoxFit.cover});
+  const _SaverSlideshow({
+    super.key,
+    required this.seconds,
+    this.fit = BoxFit.cover,
+    this.onPhoto,
+  });
 
   final int seconds;
   final BoxFit fit;
+  final ValueChanged<ImageProvider>? onPhoto;
 
   @override
   State<_SaverSlideshow> createState() => _SaverSlideshowState();
@@ -494,12 +552,14 @@ class _SaverSlideshowState extends State<_SaverSlideshow> {
       final files = snapshot.data;
       if (files == null || files.isEmpty) return const SizedBox.expand();
       final path = files[_frame % files.length];
+      final image = FileImage(File(path));
+      widget.onPhoto?.call(image);
       return AnimatedSwitcher(
         duration: const Duration(milliseconds: 600),
         child: SizedBox.expand(
           key: ValueKey(path),
-          child: Image.file(
-            File(path),
+          child: Image(
+            image: image,
             fit: widget.fit,
             errorBuilder: (_, _, _) => const SizedBox.expand(),
           ),

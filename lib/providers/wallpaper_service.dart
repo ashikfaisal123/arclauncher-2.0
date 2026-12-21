@@ -855,31 +855,9 @@ class WallpaperService extends ChangeNotifier {
           await _channel.getMediaStoreVideoThumbnail(-1, path: videoFile.path),
         _ => null,
       };
-      if (bytes != null && bytes.isNotEmpty) {
-        final codec = await ui.instantiateImageCodec(bytes, targetWidth: 64, targetHeight: 40);
-        try {
-          final image = (await codec.getNextFrame()).image;
-          try {
-            final pixels = await image.toByteData();
-            if (pixels != null) {
-              colors = [];
-              var upperLuminance = 0.0;
-              final upperPixels = image.width * max(1, image.height ~/ 3);
-              for (var i = 0; i < image.width * image.height; i++) {
-                final offset = i * 4;
-                final color = Color.fromARGB(255, pixels.getUint8(offset),
-                    pixels.getUint8(offset + 1), pixels.getUint8(offset + 2));
-                colors.add(color);
-                if (i < upperPixels) upperLuminance += color.computeLuminance();
-              }
-              backdrop = upperLuminance / upperPixels;
-            }
-          } finally {
-            image.dispose();
-          }
-        } finally {
-          codec.dispose();
-        }
+      if (await _sampleWallpaper(bytes) case final sample?) {
+        colors = sample.colors;
+        backdrop = sample.backdrop;
       }
     } catch (_) {
       // Keep the gradient palette when the source cannot be sampled.
@@ -892,7 +870,49 @@ class WallpaperService extends ChangeNotifier {
     notifyListeners();
   }
 
-  Color _dominantWallpaperTint(List<Color> colors) {
+  static Future<Color?> stillWallpaperAccent(ImageProvider image) async {
+    try {
+      final source = image is ResizeImage ? image.imageProvider : image;
+      final bytes = switch (source) {
+        FileImage(:final file) => await file.readAsBytes(),
+        MemoryImage(:final bytes) => bytes,
+        _ => null,
+      };
+      final sample = await _sampleWallpaper(bytes);
+      return sample == null ? null : _dominantWallpaperTint(sample.colors);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static Future<({List<Color> colors, double backdrop})?> _sampleWallpaper(Uint8List? bytes) async {
+    if (bytes == null || bytes.isEmpty) return null;
+    final codec = await ui.instantiateImageCodec(bytes, targetWidth: 64, targetHeight: 40);
+    try {
+      final image = (await codec.getNextFrame()).image;
+      try {
+        final pixels = await image.toByteData();
+        if (pixels == null) return null;
+        final colors = <Color>[];
+        var upperLuminance = 0.0;
+        final upperPixels = image.width * max(1, image.height ~/ 3);
+        for (var i = 0; i < image.width * image.height; i++) {
+          final offset = i * 4;
+          final color = Color.fromARGB(255, pixels.getUint8(offset),
+              pixels.getUint8(offset + 1), pixels.getUint8(offset + 2));
+          colors.add(color);
+          if (i < upperPixels) upperLuminance += color.computeLuminance();
+        }
+        return (colors: colors, backdrop: upperLuminance / upperPixels);
+      } finally {
+        image.dispose();
+      }
+    } finally {
+      codec.dispose();
+    }
+  }
+
+  static Color _dominantWallpaperTint(List<Color> colors) {
     const bins = 24;
     final weights = List<double>.filled(bins, 0);
     final saturation = List<double>.filled(bins, 0);

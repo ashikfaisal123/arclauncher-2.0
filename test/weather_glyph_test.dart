@@ -22,6 +22,31 @@ Future<Uint8List> _imageBytes(WidgetTester tester, Key key) async {
 }
 
 void main() {
+  testWidgets('a wallpaper change repaints a static forecast icon', (tester) async {
+    final key = GlobalKey();
+    Future<void> show(Color accent) => tester.pumpWidget(
+      Directionality(
+        textDirection: TextDirection.ltr,
+        child: Center(
+          child: RepaintBoundary(
+            key: key,
+            child: WeatherGlyph(
+              WeatherSky.rain,
+              size: 44,
+              animated: false,
+              wallpaperAccent: accent,
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await show(const Color(0xFF407050));
+    final first = await _imageBytes(tester, key);
+    await show(const Color(0xFF9B4378));
+    expect(await _imageBytes(tester, key), isNot(equals(first)));
+  });
+
   test('partly cloudy hours distinguish daylight from night', () {
     expect(weatherSky(2, 1), WeatherSky.partly);
     expect(weatherSky(2, 0), WeatherSky.partlyNight);

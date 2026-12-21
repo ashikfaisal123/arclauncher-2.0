@@ -46,12 +46,18 @@ String weatherSkyName(WeatherSky sky) => switch (sky) {
   WeatherSky.storm => 'Thunderstorms',
 };
 
-Color weatherSkyTint(WeatherSky sky) => switch (sky) {
-  WeatherSky.sun || WeatherSky.partly => const Color(0xFFFFB642),
-  WeatherSky.moon || WeatherSky.partlyNight || WeatherSky.storm => const Color(0xFFA8A5FF),
-  WeatherSky.snow => const Color(0xFFB6E6FF),
-  _ => const Color(0xFF48BAFF),
-};
+Color weatherSkyTint(WeatherSky sky, [Color? wallpaper]) {
+  final condition = switch (sky) {
+    WeatherSky.sun || WeatherSky.partly => const Color(0xFFFFB642),
+    WeatherSky.moon || WeatherSky.partlyNight || WeatherSky.storm => const Color(0xFFA8A5FF),
+    WeatherSky.snow => const Color(0xFFB6E6FF),
+    _ => const Color(0xFF48BAFF),
+  };
+  if (wallpaper == null) return condition;
+  final original = HSLColor.fromColor(condition);
+  final background = HSLColor.fromColor(wallpaper);
+  return Color.lerp(condition, background.withLightness(original.lightness).toColor(), .76)!;
+}
 
 /// A single animation clock for the current conditions and the hourly row.
 class WeatherIconMotion extends StatefulWidget {
@@ -127,6 +133,7 @@ class WeatherGlyph extends StatelessWidget {
     required this.size,
     this.animated = true,
     this.phaseOffset = 0,
+    this.wallpaperAccent,
     super.key,
   });
 
@@ -134,6 +141,7 @@ class WeatherGlyph extends StatelessWidget {
   final double size;
   final bool animated;
   final double phaseOffset;
+  final Color? wallpaperAccent;
 
   @override
   Widget build(BuildContext context) {
@@ -150,6 +158,7 @@ class WeatherGlyph extends StatelessWidget {
               sky,
               animation ?? _stillWeather,
               phaseOffset,
+              wallpaperAccent,
             ),
           ),
         ),
@@ -159,12 +168,28 @@ class WeatherGlyph extends StatelessWidget {
 }
 
 class _WeatherPainter extends CustomPainter {
-  _WeatherPainter(this.sky, this.animation, this.phaseOffset)
+  _WeatherPainter(this.sky, this.animation, this.phaseOffset, this.wallpaperAccent)
     : super(repaint: animation);
 
   final WeatherSky sky;
   final Animation<double> animation;
   final double phaseOffset;
+  final Color? wallpaperAccent;
+  late final _palette = HSLColor.fromColor(weatherSkyTint(sky, wallpaperAccent));
+  final _shades = <Color, Color>{};
+
+  Color _shade(Color source) {
+    if (wallpaperAccent == null) return source;
+    return _shades.putIfAbsent(source, () {
+      final original = HSLColor.fromColor(source);
+      final toned = _palette.withLightness(original.lightness)
+          .withSaturation(original.saturation * .36 + _palette.saturation * .64)
+          .withAlpha(original.alpha).toColor();
+      return Color.lerp(source, toned, .83)!;
+    });
+  }
+
+  List<Color> _tones(List<Color> colors) => colors.map(_shade).toList(growable: false);
 
   static const _turn = math.pi * 2;
   static const _air = Color(0xFF48BAFF);
@@ -246,7 +271,7 @@ class _WeatherPainter extends CustomPainter {
   static double _wave(double t) => math.sin(t * _turn);
 
   void _atmosphere(Canvas canvas, double t) {
-    final tone = weatherSkyTint(sky);
+    final tone = weatherSkyTint(sky, wallpaperAccent);
     const center = Offset(50, 49);
     final bounds = Rect.fromCircle(center: center, radius: 49);
     canvas.drawCircle(
@@ -278,17 +303,17 @@ class _WeatherPainter extends CustomPainter {
       halo,
       Paint()
         ..shader = RadialGradient(
-          colors: const [
+          colors: _tones(const [
             Color(0x8CFF9D31),
             Color(0x42FFAF3F),
             Color(0x00FF9625),
-          ],
+          ]),
           stops: const [0.28, 0.64, 1],
         ).createShader(Rect.fromCircle(center: center, radius: halo)),
     );
 
     final ray = Paint()
-      ..color = const Color(0xEEFFD986)
+      ..color = _shade(const Color(0xEEFFD986))
       ..strokeWidth = radius * 0.105
       ..strokeCap = StrokeCap.round;
     for (var i = 0; i < 10; i++) {
@@ -306,17 +331,17 @@ class _WeatherPainter extends CustomPainter {
       center,
       radius,
       Paint()
-        ..shader = const RadialGradient(
+        ..shader = RadialGradient(
           center: Alignment(-0.45, -0.52),
           radius: 1.26,
-          colors: [Color(0xFFFFF9D9), Color(0xFFFFD26D), Color(0xFFF89737)],
+          colors: _tones(const [Color(0xFFFFF9D9), Color(0xFFFFD26D), Color(0xFFF89737)]),
           stops: [0, 0.49, 1],
         ).createShader(disc),
     );
     canvas.drawArc(
       disc.deflate(radius * .11), -math.pi * .93, math.pi * .64, false,
       Paint()
-        ..color = const Color(0xBFFFFAEC)
+        ..color = _shade(const Color(0xBFFFFAEC))
         ..strokeWidth = radius * .08
         ..strokeCap = StrokeCap.round
         ..style = PaintingStyle.stroke,
@@ -329,8 +354,8 @@ class _WeatherPainter extends CustomPainter {
       center,
       halo,
       Paint()
-        ..shader = const RadialGradient(
-          colors: [Color(0x594382FF), Color(0x234F8DFF), Color(0x004F8DFF)],
+        ..shader = RadialGradient(
+          colors: _tones(const [Color(0x594382FF), Color(0x234F8DFF), Color(0x004F8DFF)]),
         ).createShader(Rect.fromCircle(center: center, radius: halo)),
     );
     canvas.save();
@@ -339,10 +364,10 @@ class _WeatherPainter extends CustomPainter {
     canvas.drawPath(
       _crescent,
       Paint()
-        ..shader = const LinearGradient(
+        ..shader = LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [Color(0xFFFAF6FF), Color(0xFFBEDDFF), Color(0xFF6775C7)],
+          colors: _tones(const [Color(0xFFFAF6FF), Color(0xFFBEDDFF), Color(0xFF6775C7)]),
         ).createShader(const Rect.fromLTWH(-1, -1, 2, 2)),
     );
     const stars = [
@@ -355,7 +380,7 @@ class _WeatherPainter extends CustomPainter {
       final star = stars[i];
       final length = .06 + brightness * .09;
       final sparkle = Paint()
-        ..color = _ice.withValues(alpha: brightness)
+        ..color = _shade(_ice).withValues(alpha: brightness)
         ..strokeWidth = .03
         ..strokeCap = StrokeCap.round;
       canvas.drawLine(star - Offset(length, 0), star + Offset(length, 0), sparkle);
@@ -382,7 +407,7 @@ class _WeatherPainter extends CustomPainter {
       Paint()
         ..style = PaintingStyle.stroke
         ..strokeWidth = bank ? 3 : 5
-        ..color = _air.withValues(alpha: bank ? 0.12 : 0.23),
+        ..color = _shade(_air).withValues(alpha: bank ? 0.12 : 0.23),
     );
     canvas.drawPath(
       _cloud,
@@ -390,12 +415,12 @@ class _WeatherPainter extends CustomPainter {
         ..shader = LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [
+          colors: _tones([
             bank ? const Color(0xFF5089BB) : const Color(0xFF88BBEB),
             storm ? const Color(0xFF2D367A) : const Color(0xFF284F83),
             const Color(0xFF101E3D),
             const Color(0xFF0C152C),
-          ],
+          ]),
           stops: const [0, 0.33, 0.69, 1],
         ).createShader(bounds),
     );
@@ -405,9 +430,9 @@ class _WeatherPainter extends CustomPainter {
       const sheen = Rect.fromLTRB(18, 18, 86, 58);
       canvas.drawOval(
         sheen,
-        Paint()..shader = const RadialGradient(
+        Paint()..shader = RadialGradient(
           center: Alignment(-.30, -.72),
-          colors: [Color(0x9AEBF8FF), Color(0x307BBAEF), Color(0x007BBAEF)],
+          colors: _tones(const [Color(0x9AEBF8FF), Color(0x307BBAEF), Color(0x007BBAEF)]),
           stops: [0, .49, 1],
         ).createShader(sheen),
       );
@@ -422,11 +447,11 @@ class _WeatherPainter extends CustomPainter {
         ..shader = LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [
+          colors: _tones([
             const Color(0xFFE2F6FF),
             warm ? const Color(0xFFFFD891) : const Color(0xFF53CCFF),
             const Color(0xFF4270AE),
-          ],
+          ]),
           stops: const [0.05, 0.56, 1],
         ).createShader(bounds),
     );
@@ -448,7 +473,7 @@ class _WeatherPainter extends CustomPainter {
       if (snow) {
         final center = Offset(x + _wave(progress + i * 0.1) * 4, y);
         final flake = Paint()
-          ..color = _ice.withValues(alpha: alpha)
+          ..color = _shade(_ice).withValues(alpha: alpha)
           ..strokeWidth = 1.45
           ..strokeCap = StrokeCap.round;
         for (var spoke = 0; spoke < 3; spoke++) {
@@ -463,7 +488,7 @@ class _WeatherPainter extends CustomPainter {
           start,
           end,
           Paint()
-            ..color = _air.withValues(alpha: alpha * (storm ? 0.33 : 0.48))
+            ..color = _shade(_air).withValues(alpha: alpha * (storm ? 0.33 : 0.48))
             ..strokeWidth = 4
             ..strokeCap = StrokeCap.round,
         );
@@ -471,7 +496,7 @@ class _WeatherPainter extends CustomPainter {
           start,
           end,
           Paint()
-            ..color = const Color(0xFF8BE2FF).withValues(alpha: alpha)
+            ..color = _shade(const Color(0xFF8BE2FF)).withValues(alpha: alpha)
             ..strokeWidth = 1.65
             ..strokeCap = StrokeCap.round,
         );
@@ -491,8 +516,8 @@ class _WeatherPainter extends CustomPainter {
         Paint()
           ..strokeCap = StrokeCap.round
           ..strokeWidth = 4 - i * 0.5
-          ..shader = const LinearGradient(
-            colors: [Color(0x004FB5EB), Color(0xCCBCE5FF), Color(0x004FB5EB)],
+          ..shader = LinearGradient(
+            colors: _tones(const [Color(0x004FB5EB), Color(0xCCBCE5FF), Color(0x004FB5EB)]),
           ).createShader(Rect.fromPoints(left, right).inflate(1)),
       );
     }
@@ -505,7 +530,7 @@ class _WeatherPainter extends CustomPainter {
       Paint()
         ..style = PaintingStyle.stroke
         ..strokeWidth = 5
-        ..color = _gold.withValues(alpha: brightness * 0.36),
+        ..color = _shade(_gold).withValues(alpha: brightness * 0.36),
     );
     canvas.drawPath(
       _bolt,
@@ -514,8 +539,8 @@ class _WeatherPainter extends CustomPainter {
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
           colors: [
-            const Color(0xFFFFF5B5),
-            _gold.withValues(alpha: brightness),
+            _shade(const Color(0xFFFFF5B5)),
+            _shade(_gold).withValues(alpha: brightness),
           ],
         ).createShader(const Rect.fromLTRB(44, 57, 66, 92)),
     );
@@ -524,6 +549,7 @@ class _WeatherPainter extends CustomPainter {
   @override
   bool shouldRepaint(_WeatherPainter oldDelegate) =>
       oldDelegate.sky != sky ||
+      oldDelegate.wallpaperAccent != wallpaperAccent ||
       oldDelegate.phaseOffset != phaseOffset ||
       oldDelegate.animation != animation;
 }

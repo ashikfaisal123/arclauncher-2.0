@@ -643,12 +643,14 @@ class ScreensaverWeather extends StatefulWidget {
     required this.layout,
     required this.animate,
     required this.decoration,
+    this.wallpaperAccent,
     super.key,
   });
 
   final String layout;
   final bool animate;
   final BoxDecoration decoration;
+  final Color? wallpaperAccent;
 
   @override
   State<ScreensaverWeather> createState() => _ScreensaverWeatherState();
@@ -769,6 +771,7 @@ class _ScreensaverWeatherState extends State<ScreensaverWeather> {
       child: Padding(
         padding: const EdgeInsets.fromLTRB(14, 8, 14, 12),
         child: _ForecastCard(
+          wallpaperAccent: widget.wallpaperAccent,
           data: forecast,
           place: _place,
           units: _units,
@@ -1119,6 +1122,7 @@ class _ForecastCard extends StatelessWidget {
   final String place, units, style;
   final bool animate;
   final VoidCallback? onEdit;
+  final Color? wallpaperAccent;
   const _ForecastCard({
     required this.data,
     required this.place,
@@ -1126,6 +1130,7 @@ class _ForecastCard extends StatelessWidget {
     required this.style,
     required this.animate,
     this.onEdit,
+    this.wallpaperAccent,
   });
   @override
   Widget build(BuildContext context) {
@@ -1153,7 +1158,9 @@ class _ForecastCard extends StatelessWidget {
     final unit = units == 'Fahrenheit' ? 'F' : 'C';
     final hourlyMode = style == 'Hourly';
     final dailyMode = style == 'Five days';
-    final tint = HSLColor.fromColor(weatherSkyTint(sky));
+    final homeAccent = context.select<WallpaperService?, Color?>((service) => service?.widgetAccent);
+    final backgroundAccent = wallpaperAccent ?? homeAccent;
+    final tint = HSLColor.fromColor(weatherSkyTint(sky, backgroundAccent));
     const textShadow = [Shadow(color: Colors.black87, blurRadius: 3, offset: Offset(0, 1))];
     final caption = TextStyle(
       color: tint.withLightness(.80).toColor().withValues(alpha: .90),
@@ -1162,7 +1169,7 @@ class _ForecastCard extends StatelessWidget {
       shadows: textShadow,
     );
     Widget forecastLabel(String text, WeatherSky condition) {
-      final tone = HSLColor.fromColor(weatherSkyTint(condition));
+      final tone = HSLColor.fromColor(weatherSkyTint(condition, backgroundAccent));
       final labelStyle = TextStyle(
         color: tone.withLightness(.83).toColor().withValues(alpha: .92),
         fontSize: 12,
@@ -1210,6 +1217,7 @@ class _ForecastCard extends StatelessWidget {
                 hourOffset == null ? 38.0 : 44.0,
               ),
               animated: hourOffset != null,
+              wallpaperAccent: backgroundAccent,
               phaseOffset: (hourOffset ?? 0) * 0.17,
             ),
           ),
@@ -1227,6 +1235,7 @@ class _ForecastCard extends StatelessWidget {
             children: [
               WeatherGlyph(
                 sky,
+                wallpaperAccent: backgroundAccent,
                 size: hourlyMode || dailyMode
                     ? 58
                     : (style == 'Minimal' ? 48 : 70),
