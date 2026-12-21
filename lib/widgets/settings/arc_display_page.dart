@@ -111,8 +111,8 @@ class ArcDisplayPage extends StatelessWidget {
         <Widget>[
           FocusableSettingsTile(
             autofocus: true,
-            title: const Text('Choose GIF or animated WebP'),
-            subtitle: const Text('Still images are also supported'),
+            title: const Text('Choose still wallpaper or animation'),
+            subtitle: const Text('Pictures, GIFs and animated WebP'),
             onPressed: () => _chooseWallpaper(context, video: false),
           ),
           FocusableSettingsTile(
@@ -120,6 +120,11 @@ class ArcDisplayPage extends StatelessWidget {
             subtitle: const Text('Plays muted'),
             onPressed: () => _chooseWallpaper(context, video: true),
           ),
+          if (context.watch<WallpaperService>().hasVideoBackground || settings.homeVideoFolderEnabled)
+            FocusableSettingsTile(
+              title: const Text('Return to regular wallpaper'),
+              onPressed: () => context.read<WallpaperService>().stopHomeLiveWallpaper(),
+            ),
           ..._videoFolderTiles(context, settings, saver: false),
         ],
       ),
@@ -459,7 +464,6 @@ class ArcDisplayPage extends StatelessWidget {
       final uri = await FLauncherChannel().pickWallpaperFile(video ? 'video/*' : 'image/*');
       if (uri == null || !context.mounted) return;
       await wallpaper.importLiveWallpaper(uri, video: video);
-      if (context.mounted) await context.read<SettingsService>().setHomeVideoFolderEnabled(false);
     } on PlatformException catch (error) {
       if (context.mounted && error.code != 'picker_busy') {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
@@ -527,10 +531,28 @@ class ArcDisplayPage extends StatelessWidget {
       final channel = FLauncherChannel();
       final folder = await channel.pickVideoFolder();
       if (folder == null || !context.mounted) return;
-      if ((await channel.listFolderVideos(folder)).isEmpty) {
-        if (context.mounted) _videoFolderMessage(context, 'No videos found in that folder.');
+      final videos = await channel.listFolderVideos(folder);
+      if (!context.mounted) return;
+      if (videos.isEmpty) {
+        _videoFolderMessage(context, 'No videos found in that folder.');
         return;
       }
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Wallpaper folder'),
+          content: Text('${videos.length} ${videos.length == 1 ? 'video' : 'videos'} found'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
+            FilledButton(
+              autofocus: true,
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Select this folder'),
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true || !context.mounted) return;
       await settings.setVideoFolderOptions(saver, folder: folder, category: '');
       if (!saver) await settings.setHomeVideoFolderEnabled(true);
     } on PlatformException catch (error) {

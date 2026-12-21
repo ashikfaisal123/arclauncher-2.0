@@ -517,7 +517,10 @@ class SettingsService extends ChangeNotifier {
   bool get timeBasedWallpaperEnabled => _sharedPreferences.getBool("time_based_wallpaper_enabled") ?? false;
 
   Future<void> setTimeBasedWallpaperEnabled(bool enabled) async {
-    if (enabled) await _sharedPreferences.setBool('uhdpaper_enabled', false);
+    if (enabled) {
+      await _sharedPreferences.setBool('uhdpaper_enabled', false);
+      await _sharedPreferences.setBool('video_folder_home_enabled', false);
+    }
     await _sharedPreferences.setBool("time_based_wallpaper_enabled", enabled);
     notifyListeners();
   }
@@ -555,6 +558,7 @@ class SettingsService extends ChangeNotifier {
   /// others, so no background source keeps downloading wallpapers it can
   /// never display. [keep] is the source being enabled.
   Future<void> _disableOtherWallpaperSources({required String keep}) async {
+    await _sharedPreferences.setBool('video_folder_home_enabled', false);
     if (keep != "unsplash") {
       await _sharedPreferences.setBool("unsplash_slideshow_enabled", false);
     }

@@ -146,6 +146,9 @@ class WallpaperService extends ChangeNotifier {
     await _rotationPreferences.setString('arc_local_rotation_mode', mode);
     await _rotationPreferences.setInt('arc_local_rotation_seconds', seconds);
     if (!_initialized) return;
+    if (changed && mode != 'off' && _settingsService.homeVideoFolderEnabled) {
+      await _settingsService.setHomeVideoFolderEnabled(false);
+    }
     _configureLocalTimer();
     _updateWallpaper(force: true);
     if (mode != 'off' && !_rotationImage.existsSync())
@@ -730,6 +733,7 @@ class WallpaperService extends ChangeNotifier {
 
   File? _resolveActiveVideoFile() {
     if (!isInitialized) return null;
+    if (_canShowRotation && _rotationImage.existsSync()) return null;
     if (_settingsService.redditWallpaperEnabled) return null;
     if (_settingsService.unsplashSlideshowEnabled) return null;
     if (_settingsService.wallpaperProviderUuid != null) return null;
@@ -982,6 +986,7 @@ class WallpaperService extends ChangeNotifier {
 
   Future<void> pickVideoWallpaper(File sourceFile) async {
     await _saveVideo(sourceFile, _wallpaperVideoFile);
+    await _activateImportedWallpaper();
   }
 
   Future<void> importLiveWallpaper(String uri, {required bool video}) async {
@@ -1004,6 +1009,10 @@ class WallpaperService extends ChangeNotifier {
       await _saveImageBytes(bytes, _wallpaperFile);
     }
 
+    await _activateImportedWallpaper();
+  }
+
+  Future<void> _activateImportedWallpaper() async {
     if (_rotationReady && _rotationMode != 'off') {
       await setLocalRotation(mode: 'off', seconds: _rotationSeconds);
     }
@@ -1015,6 +1024,9 @@ class WallpaperService extends ChangeNotifier {
     }
     if (_settingsService.openverseSlideshowEnabled) {
       await _settingsService.setOpenverseSlideshowEnabled(false);
+    }
+    if (_settingsService.homeVideoFolderEnabled) {
+      await _settingsService.setHomeVideoFolderEnabled(false);
     }
     _updateWallpaper(force: true);
   }
@@ -1076,6 +1088,20 @@ class WallpaperService extends ChangeNotifier {
   }
 
   Future<void> _refreshImageWallpaper(File targetFile) async {
+    if (_settingsService.homeVideoFolderEnabled) {
+      await _settingsService.setHomeVideoFolderEnabled(false);
+    }
+    if (targetFile.path == _wallpaperFile.path) {
+      if (_settingsService.wallpaperProviderUuid != null) {
+        await _settingsService.setWallpaperProviderUuid(null);
+      }
+      if (_settingsService.openverseSlideshowEnabled) {
+        await _settingsService.setOpenverseSlideshowEnabled(false);
+      }
+      if (_settingsService.timeBasedWallpaperEnabled) {
+        await _settingsService.setTimeBasedWallpaperEnabled(false);
+      }
+    }
     await FileImage(targetFile).evict();
     _updateWallpaper(force: true);
   }
@@ -1089,7 +1115,7 @@ class WallpaperService extends ChangeNotifier {
       if (await pending.exists()) await pending.delete();
     }
     final pairedImage = _pairedImageForVideo(targetVideoFile);
-    if (pairedImage != null && await pairedImage.exists()) {
+    if (pairedImage != null && pairedImage.path != _wallpaperFile.path && await pairedImage.exists()) {
       await pairedImage.delete();
     }
     if (_settingsService.uhdPaperEnabled) {
@@ -1115,6 +1141,9 @@ class WallpaperService extends ChangeNotifier {
   }
 
   Future<void> setGradient(FLauncherGradient fLauncherGradient) async {
+    if (_settingsService.homeVideoFolderEnabled) {
+      await _settingsService.setHomeVideoFolderEnabled(false);
+    }
     if (_settingsService.uhdPaperEnabled) {
       await _settingsService.setUhdPaperEnabled(false);
     }
@@ -1135,6 +1164,16 @@ class WallpaperService extends ChangeNotifier {
   }
 
   // Cleaning methods
+
+  Future<void> stopHomeLiveWallpaper() async {
+    final folderWasEnabled = _settingsService.homeVideoFolderEnabled;
+    if (folderWasEnabled) await _settingsService.setHomeVideoFolderEnabled(false);
+    if (_settingsService.wallpaperProviderUuid != null && pluginWallpaperVideoUri != null) {
+      await _settingsService.setWallpaperProviderUuid(null);
+    }
+    if (!folderWasEnabled || wallpaperVideoFile != null) await cleanVideoWallpaperFiles();
+    _updateWallpaper(force: true);
+  }
 
   Future<void> cleanVideoWallpaperFiles() async {
     if (await _wallpaperVideoFile.exists()) {

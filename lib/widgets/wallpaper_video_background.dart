@@ -193,14 +193,14 @@ class _WallpaperVideoBackgroundState extends State<WallpaperVideoBackground>
   }
 
   Widget _coverVideo(Size size, Widget video) => RepaintBoundary(
-        child: SizedBox.expand(
-      child: FittedBox(
-        fit: BoxFit.cover,
-        child: SizedBox(
-          width: size.width,
-          height: size.height,
-          child: RepaintBoundary(child: video),
+    child: SizedBox.expand(
+      child: ClipRect(
+        child: FittedBox(
+          fit: BoxFit.cover,
+          alignment: Alignment.center,
+          child: SizedBox.fromSize(size: size, child: video),
         ),
       ),
-    ));
+    ),
+  );
 }
