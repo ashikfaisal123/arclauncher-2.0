@@ -45,6 +45,7 @@
 
     <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
     <uses-permission android:name="android.permission.WRITE_SETTINGS" />
+    <uses-permission android:name="android.permission.REORDER_TASKS" />
     <permission android:name="local.minipc.arc.permission.OPEN_ICON_MATCH"
         android:protectionLevel="signature" />
 
@@ -84,6 +85,14 @@
                 android:name="android.accessibilityservice"
                 android:resource="@xml/arc_remote_recents" />
         </service>
+        <activity
+            android:name=".ArcTaskSwitcherActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTop"
+            android:screenOrientation="landscape"
+            android:taskAffinity="local.minipc.arc.switcher"
+            android:theme="@android:style/Theme.Material.NoActionBar.Fullscreen" />
         <!--
           Disable Impeller and fall back to the Skia renderer.
           On low-end Android TV GPUs (e.g. Fire TV Stick) the Impeller GLES

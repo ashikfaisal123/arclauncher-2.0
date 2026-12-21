@@ -1,6 +1,7 @@
 package com.omeda.arc;
 
 import android.accessibilityservice.AccessibilityService;
+import android.content.Intent;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.KeyEvent;
@@ -11,6 +12,7 @@ public final class RemoteRecentsService extends AccessibilityService {
     private static final int REMOTE_VENDOR = 0x2420;
     private static final int REMOTE_PRODUCT = 0x0130;
     private static final int MENU_SCAN_CODE = 127;
+    private static final int CONSUMER_MENU_SCAN_CODE = 139;
     private static final long DOUBLE_PRESS_MS = 350;
     private static final long HOLD_MS = 550;
     private static final long RECENTS_SWITCH_MS = 250;
@@ -34,13 +36,20 @@ public final class RemoteRecentsService extends AccessibilityService {
     private final Runnable longPress = () -> {
         if (!pressed) return;
         held = true;
-        performGlobalAction(GLOBAL_ACTION_RECENTS);
+        try {
+            startActivity(new Intent(this, ArcTaskSwitcherActivity.class)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS));
+        } catch (RuntimeException unavailable) {
+            performGlobalAction(GLOBAL_ACTION_RECENTS);
+        }
     };
     private final Runnable switchRecent = () -> performGlobalAction(GLOBAL_ACTION_RECENTS);
 
     @Override protected boolean onKeyEvent(KeyEvent event) {
         var device = event.getDevice();
-        if (event.getKeyCode() != KeyEvent.KEYCODE_MENU || event.getScanCode() != MENU_SCAN_CODE
+        int scanCode = event.getScanCode();
+        if (event.getKeyCode() != KeyEvent.KEYCODE_MENU ||
+                (scanCode != MENU_SCAN_CODE && scanCode != CONSUMER_MENU_SCAN_CODE)
                 || device == null || device.getVendorId() != REMOTE_VENDOR
                 || device.getProductId() != REMOTE_PRODUCT) {
             return false;
