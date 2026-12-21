@@ -78,6 +78,7 @@ class AppCard extends StatefulWidget {
   final FocusNode? focusNode;
   final KeyEventResult Function(LogicalKeyboardKey?)? onNavigate;
   final bool showCategoryActions;
+  final bool allAppsList;
 
   const AppCard({
     super.key,
@@ -87,6 +88,7 @@ class AppCard extends StatefulWidget {
     this.focusNode,
     this.onNavigate,
     this.showCategoryActions = true,
+    this.allAppsList = false,
     required this.application,
     required this.category,
     required this.autofocus,
@@ -743,6 +745,7 @@ class _AppCardState extends State<AppCard> with SingleTickerProviderStateMixin {
       builder: (context) => ApplicationInfoPanel(
         category: widget.showCategoryActions ? widget.category : null,
         application: widget.application,
+        allAppsList: widget.allAppsList,
       ),
     );
     if (mounted && result == ApplicationInfoPanelResult.reorderApp) {

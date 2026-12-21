@@ -49,7 +49,7 @@ class _HomeAppShelfState extends State<HomeAppShelf> {
   @override
   Widget build(BuildContext context) {
     final store = context.watch<AppFolders>();
-    final folders = store.folders;
+    final folders = store.folders.where((folder) => !folder.allAppsOnly);
     final grouped = folders.expand((folder) => folder.packages).toSet();
     final categories = widget.categories;
     final categoryIds = categories.map((category) => category.id).toSet();
@@ -191,7 +191,7 @@ class _HomeAppShelfState extends State<HomeAppShelf> {
   List<_Tile> _tilesFor(Category category, Set<String> grouped, Iterable<AppFolder> folders) {
     final pending = folders.toList();
     _Tile folderTile(AppFolder folder) => (
-      app: App(packageName: 'folder:${folder.id}', name: folder.name, version: '', hidden: false),
+      app: folderApp(folder),
       folder: folder,
     );
     final tiles = <_Tile>[];

@@ -38,11 +38,13 @@ class ApplicationInfoPanel extends StatefulWidget
   final Category? category;
   final App application;
   final ImageProvider? applicationIcon;
+  final bool allAppsList;
 
   const ApplicationInfoPanel({
     required this.category,
     required this.application,
-    this.applicationIcon
+    this.applicationIcon,
+    this.allAppsList = false,
   });
 
   @override
@@ -103,14 +105,15 @@ class _ApplicationInfoPanelState extends State<ApplicationInfoPanel>
               child: SingleChildScrollView(
                 child: Column(
                  children: [
-                   if (context.watch<SettingsService>().compactHomeRows)
+                   if (widget.allAppsList || context.watch<SettingsService>().compactHomeRows)
                      TextButton.icon(
                        autofocus: true,
                        icon: const Icon(Icons.create_new_folder_outlined),
                        label: Text(context.watch<AppFolders>().containing(widget.application.packageName) == null
                            ? 'Move to folder' : 'Move or remove from folder'),
                        onPressed: () async {
-                         await chooseAppFolder(context, widget.application, widget.category?.id ?? 0);
+                         await chooseAppFolder(context, widget.application, widget.category?.id ?? 0,
+                             allAppsList: widget.allAppsList);
                          if (context.mounted) Navigator.of(context).pop(ApplicationInfoPanelResult.none);
                        },
                      ),

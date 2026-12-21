@@ -1,3 +1,5 @@
+import 'dart:async';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -34,7 +36,11 @@ Future<String?> _folderName(BuildContext context, String title, [String initial 
       },
     );
 
-Future<void> chooseAppFolder(BuildContext context, App app, int categoryId) async {
+App folderApp(AppFolder folder) =>
+    App(packageName: 'folder:${folder.id}', name: folder.name, version: '', hidden: false);
+
+Future<void> chooseAppFolder(BuildContext context, App app, int categoryId,
+    {bool allAppsList = false}) async {
   final store = context.read<AppFolders>();
   final current = store.containing(app.packageName);
   final selected = await showDialog<String>(
@@ -48,7 +54,7 @@ Future<void> chooseAppFolder(BuildContext context, App app, int categoryId) asyn
           child: const Text('New folder'),
         ),
         for (final folder in store.folders)
-          if (folder.id != current?.id)
+          if (folder.id != current?.id && (allAppsList || !folder.allAppsOnly))
             SimpleDialogOption(
               onPressed: () => Navigator.pop(dialog, folder.id),
               child: Text(folder.name),
@@ -66,14 +72,15 @@ Future<void> chooseAppFolder(BuildContext context, App app, int categoryId) asyn
     final name = await _folderName(context, 'New folder');
     if (context.mounted && name != null && name.isNotEmpty) {
       store.moveApp(app.packageName, null, newName: name,
-          categoryId: current?.categoryId ?? categoryId);
+          categoryId: current?.categoryId ?? categoryId, allAppsOnly: allAppsList);
     }
   } else {
     store.moveApp(app.packageName, selected == 'remove' ? null : selected);
   }
 }
 
-Future<void> openAppFolder(BuildContext context, AppFolder folder, Category category) =>
+Future<void> openAppFolder(BuildContext context, AppFolder folder, Category category,
+        {bool allAppsList = false}) =>
     showDialog<void>(
       context: context,
       barrierColor: Colors.black26,
@@ -88,7 +95,7 @@ Future<void> openAppFolder(BuildContext context, AppFolder folder, Category cate
             insetPadding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
             backgroundColor: const Color(0xEE141821),
             child: SizedBox(
-              width: MediaQuery.sizeOf(context).width - 48,
+              width: math.min(660, MediaQuery.sizeOf(context).width - 48),
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(20, 12, 20, 18),
                 child: Column(
@@ -100,30 +107,36 @@ Future<void> openAppFolder(BuildContext context, AppFolder folder, Category cate
                     if (members.isEmpty)
                       const Text('This folder is empty.')
                     else
-                      SizedBox(
-                        height: 128,
-                        child: SingleChildScrollView(
-                          scrollDirection: Axis.horizontal,
-                          child: Row(
-                            children: [
-                              for (final (index, app) in members.indexed)
-                                Padding(
-                                  key: ValueKey(app.packageName),
-                                  padding: const EdgeInsets.symmetric(horizontal: 8),
-                                  child: SizedBox(
-                                    width: 184,
-                                    child: AppCard(
-                                      application: app,
-                                      category: category,
-                                      autofocus: index == 0,
-                                      showCategoryActions: false,
-                                      onMove: (_) {},
-                                      onMoveEnd: () {},
-                                    ),
-                                  ),
-                                ),
-                            ],
+                      ConstrainedBox(
+                        constraints: const BoxConstraints(maxHeight: 270),
+                        child: GridView.builder(
+                          shrinkWrap: true,
+                          padding: const EdgeInsets.all(4),
+                          itemCount: members.length,
+                          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                            crossAxisCount: 4,
+                            mainAxisExtent: 106,
+                            mainAxisSpacing: 10,
+                            crossAxisSpacing: 10,
                           ),
+                          itemBuilder: (context, index) {
+                            final app = members[index];
+                            return AppCard(
+                              key: ValueKey(app.packageName),
+                              application: app,
+                              category: category,
+                              autofocus: index == 0,
+                              enforceAspectRatio: false,
+                              showCategoryActions: false,
+                              allAppsList: allAppsList,
+                              open: () {
+                                Navigator.of(context).pop();
+                                unawaited(apps.launchApp(app));
+                              },
+                              onMove: (_) {},
+                              onMoveEnd: () {},
+                            );
+                          },
                         ),
                       ),
                   ],
@@ -135,7 +148,8 @@ Future<void> openAppFolder(BuildContext context, AppFolder folder, Category cate
       ),
     );
 
-Future<void> appFolderOptions(BuildContext context, AppFolder folder) async {
+Future<void> appFolderOptions(BuildContext context, AppFolder folder,
+    {List<App>? positionTargets}) async {
   final store = context.read<AppFolders>();
   final action = await showDialog<String>(
     context: context,
@@ -147,9 +161,14 @@ Future<void> appFolderOptions(BuildContext context, AppFolder folder) async {
           onPressed: () => Navigator.pop(dialog, 'rename'),
           child: const Text('Rename folder'),
         ),
+        if (positionTargets != null)
+          SimpleDialogOption(
+            onPressed: () => Navigator.pop(dialog, 'position'),
+            child: const Text('Position in All apps'),
+          ),
         SimpleDialogOption(
           onPressed: () => Navigator.pop(dialog, 'remove'),
-          child: const Text('Remove folder and return apps to Home'),
+          child: const Text('Remove folder and ungroup apps'),
         ),
       ],
     ),
@@ -158,6 +177,29 @@ Future<void> appFolderOptions(BuildContext context, AppFolder folder) async {
   if (action == 'rename') {
     final name = await _folderName(context, 'Rename folder', folder.name);
     if (context.mounted && name != null) store.rename(folder.id, name);
+  } else if (action == 'position' && positionTargets != null) {
+    final before = await showDialog<String>(
+      context: context,
+      builder: (dialog) => SimpleDialog(
+        title: Text('Position ${folder.name}'),
+        children: [
+          SimpleDialogOption(
+            onPressed: () => Navigator.pop(dialog, 'alphabetical'),
+            child: const Text('Alphabetical order'),
+          ),
+          SimpleDialogOption(
+            onPressed: () => Navigator.pop(dialog, ''),
+            child: const Text('End of the list'),
+          ),
+          for (final app in positionTargets)
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(dialog, app.packageName),
+              child: Text('Before ${app.name}'),
+            ),
+        ],
+      ),
+    );
+    if (context.mounted && before != null) store.place(folder.id, before == 'alphabetical' ? null : before);
   } else if (action == 'remove') {
     store.remove(folder.id);
   }
@@ -190,15 +232,27 @@ class AppFolderArtwork extends StatelessWidget {
               padding: const EdgeInsets.fromLTRB(10, 8, 10, 2),
               child: members.isEmpty
                   ? const Center(child: Icon(Icons.folder_outlined))
-                  : Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        for (final app in members)
-                          Flexible(child: _FolderPreviewIcon(
-                            key: ValueKey(app.packageName),
-                            packageName: app.packageName,
-                          )),
-                      ],
+                  : LayoutBuilder(
+                      builder: (context, bounds) {
+                        final side = math.min(bounds.maxWidth, bounds.maxHeight);
+                        return Center(
+                          child: SizedBox.square(
+                            dimension: side,
+                            child: GridView.count(
+                              crossAxisCount: 2,
+                              padding: EdgeInsets.zero,
+                              physics: const NeverScrollableScrollPhysics(),
+                              children: [
+                                for (final app in members)
+                                  _FolderPreviewIcon(
+                                    key: ValueKey(app.packageName),
+                                    packageName: app.packageName,
+                                  ),
+                              ],
+                            ),
+                          ),
+                        );
+                      },
                     ),
             ),
           ),

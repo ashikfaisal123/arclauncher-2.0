@@ -25,7 +25,9 @@ import 'package:provider/provider.dart';
 
 import '../models/app.dart';
 import '../models/category.dart';
+import '../providers/app_folders.dart';
 import '../providers/settings_service.dart';
+import 'app_folder_widgets.dart';
 import 'category_container_common.dart';
 
 class AppsGrid extends StatelessWidget
@@ -35,6 +37,7 @@ class AppsGrid extends StatelessWidget
 
   final bool isFirstSection;
   final bool showCategoryActions;
+  final Map<String, AppFolder>? allAppFolders;
 
   AppsGrid({
     Key? key,
@@ -42,6 +45,7 @@ class AppsGrid extends StatelessWidget
     required this.applications,
     this.isFirstSection = false,
     this.showCategoryActions = true,
+    this.allAppFolders,
   }) : super(key: key);
 
   @override
@@ -70,7 +74,10 @@ class AppsGrid extends StatelessWidget
               childCount: applications.length,
               findChildIndexCallback: _findChildIndex,
               addSemanticIndexes: false,
-              (context, index) => RepaintBoundary(
+              (context, index) {
+                final app = applications[index];
+                final folder = allAppFolders?[app.packageName];
+                return RepaintBoundary(
                 child: Padding(
                   key: ValueKey<String>(applications[index].packageName),
                   padding: const EdgeInsets.symmetric(
@@ -79,16 +86,25 @@ class AppsGrid extends StatelessWidget
                   ),
                   child: AppCard(
                     category: category,
-                    application: applications[index],
+                    application: app,
                     autofocus: index == 0,
                     handleUpNavigationToSettings: isFirstSection && index < category.columnsCount,
                     enforceAspectRatio: false,
                     showCategoryActions: showCategoryActions,
+                    allAppsList: allAppFolders != null,
+                    artwork: folder == null ? null : AppFolderArtwork(folder: folder),
+                    open: folder == null ? null : () => openAppFolder(context, folder, category, allAppsList: true),
+                    options: folder == null ? null : () => appFolderOptions(
+                      context, folder,
+                      positionTargets: applications
+                          .where((app) => !allAppFolders!.containsKey(app.packageName)).toList(),
+                    ),
                     onMove: (direction) => _onMove(context, direction, index),
                     onMoveEnd: () => _saveOrder(context),
                   ),
                 ),
-              ),
+                );
+              },
             )
           );
         },

@@ -28,11 +28,13 @@ import 'package:arclauncher/actions.dart';
 import 'package:arclauncher/custom_traversal_policy.dart';
 import 'package:arclauncher/flauncher_channel.dart';
 import 'package:arclauncher/providers/apps_service.dart';
+import 'package:arclauncher/providers/app_folders.dart';
 import 'package:arclauncher/providers/launcher_state.dart';
 import 'package:arclauncher/providers/settings_service.dart';
 import 'package:arclauncher/providers/wallpaper_service.dart';
 import 'package:arclauncher/providers/watch_next_service.dart';
 import 'package:arclauncher/widgets/app_card.dart';
+import 'package:arclauncher/widgets/app_folder_widgets.dart';
 import 'package:arclauncher/widgets/home_app_shelf.dart';
 import 'package:arclauncher/widgets/apps_grid.dart';
 import 'package:arclauncher/widgets/arc_screensaver.dart';
@@ -172,9 +174,28 @@ class _FLauncherState extends State<FLauncher> with WidgetsBindingObserver {
                 backgroundColor: const Color(0x44000000),
                 foregroundColor: Colors.white,
               ),
-              body: Consumer<AppsService>(
-                builder: (context, service, _) {
-                  final visible = service.applications.where((app) => !app.hidden).toList();
+              body: Consumer2<AppsService, AppFolders>(
+                builder: (context, service, store, _) {
+                  final apps = service.applications.where((app) => !app.hidden).toList();
+                  final packages = apps.map((app) => app.packageName).toSet();
+                  final folders = <String, AppFolder>{
+                    for (final folder in store.folders)
+                      if (folder.packages.any(packages.contains)) 'folder:${folder.id}': folder,
+                  };
+                  final grouped = folders.values.expand((folder) => folder.packages).toSet();
+                  final visible = [
+                    ...apps.where((app) => !grouped.contains(app.packageName)),
+                    ...folders.values.map(folderApp),
+                  ].sortedBy((app) => app.name.toLowerCase());
+                  for (final MapEntry(key: id, value: folder) in folders.entries) {
+                    final anchor = folder.placeBefore;
+                    if (anchor == null) continue;
+                    final index = visible.indexWhere((app) => app.packageName == anchor);
+                    if (anchor.isNotEmpty && index < 0) continue;
+                    final tile = visible.removeAt(visible.indexWhere((app) => app.packageName == id));
+                    final target = visible.indexWhere((app) => app.packageName == anchor);
+                    visible.insert(target < 0 ? visible.length : target, tile);
+                  }
                   final category = Category.withApplications(name: 'All apps', applications: visible);
                   return SingleChildScrollView(
                     padding: const EdgeInsets.fromLTRB(24, 10, 24, 28),
@@ -182,6 +203,7 @@ class _FLauncherState extends State<FLauncher> with WidgetsBindingObserver {
                       category: category,
                       applications: visible,
                       showCategoryActions: false,
+                      allAppFolders: folders,
                     ),
                   );
                 },
