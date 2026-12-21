@@ -325,12 +325,14 @@ class SettingsService extends ChangeNotifier {
   bool saverWidgetEnabled(SaverWidgetKind kind) => switch (kind) {
     SaverWidgetKind.weather => arcSaverWeather,
     SaverWidgetKind.clock => arcSaverClock,
+    SaverWidgetKind.date => saverDateMode == SaverDateMode.independent,
     _ => _sharedPreferences.getBool(_saverWidgetKey(kind, 'enabled')) ?? false,
   };
 
   Future<void> setSaverWidgetEnabled(SaverWidgetKind kind, bool enabled) => switch (kind) {
     SaverWidgetKind.weather => setArcSaverWeather(enabled),
     SaverWidgetKind.clock => setArcSaverClock(enabled),
+    SaverWidgetKind.date => setSaverDateMode(enabled ? SaverDateMode.independent : SaverDateMode.hidden),
     _ => _setDisplayBool(_saverWidgetKey(kind, 'enabled'), enabled),
   };
 
@@ -343,6 +345,27 @@ class SettingsService extends ChangeNotifier {
       SaverWidgetColor.values.asNameMap()[
         _sharedPreferences.getString(_saverWidgetKey(kind, 'color'))
       ] ?? SaverWidgetColor.charcoal;
+
+  SaverDateMode get saverDateMode =>
+      SaverDateMode.values.asNameMap()[_sharedPreferences.getString('arc_saver_date_mode')] ??
+      SaverDateMode.linked;
+
+  Future<void> setSaverDateMode(SaverDateMode mode) async {
+    await _sharedPreferences.setString('arc_saver_date_mode', mode.name);
+    notifyListeners();
+  }
+
+  SaverWidgetShape saverWidgetShape(SaverWidgetKind kind) =>
+      SaverWidgetShape.values.asNameMap()[_sharedPreferences.getString(_saverWidgetKey(kind, 'shape'))] ??
+      SaverWidgetShape.rounded;
+
+  int saverWidgetTextOpacity(SaverWidgetKind kind) =>
+      _sharedPreferences.getInt(_saverWidgetKey(kind, 'text_opacity')) ?? 100;
+
+  Future<void> setSaverWidgetShape(SaverWidgetKind kind, SaverWidgetShape value) =>
+      _setSaverWidgetString(kind, 'shape', value.name);
+  Future<void> setSaverWidgetTextOpacity(SaverWidgetKind kind, int value) =>
+      _setDisplayInt(_saverWidgetKey(kind, 'text_opacity'), value);
 
   int saverWidgetSize(SaverWidgetKind kind) =>
       _sharedPreferences.getInt(_saverWidgetKey(kind, 'size')) ?? 100;
@@ -378,7 +401,11 @@ class SettingsService extends ChangeNotifier {
       _sharedPreferences.getString(_saverWidgetKey(kind, 'layout')) ??
       (kind == SaverWidgetKind.weather
           ? (arcSaverHourlyWeather ? 'Hourly forecast' : 'Current conditions')
-          : kind == SaverWidgetKind.photos ? 'Crop to fill' : 'Overview');
+          : switch (kind) {
+              SaverWidgetKind.photos => 'Crop to fill',
+              SaverWidgetKind.date => 'System format',
+              _ => 'Overview',
+            });
 
   Future<void> setSaverWidgetLayout(SaverWidgetKind kind, String value) =>
       _setSaverWidgetString(kind, 'layout', value);

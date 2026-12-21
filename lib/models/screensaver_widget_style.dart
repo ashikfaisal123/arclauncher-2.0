@@ -30,7 +30,8 @@ enum SaverWidgetColor {
 
 enum SaverWidgetKind {
   weather('Weather', SaverWidgetPosition.bottomRight, 35),
-  clock('Clock and date', SaverWidgetPosition.center, 0),
+  clock('Clock', SaverWidgetPosition.center, 0),
+  date('Date', SaverWidgetPosition.bottomCenter, 0),
   photos('Photo slideshow', SaverWidgetPosition.topLeft, 0),
   system('System monitor', SaverWidgetPosition.bottomLeft, 45);
 
@@ -38,4 +39,28 @@ enum SaverWidgetKind {
   final String label;
   final SaverWidgetPosition position;
   final int opacity;
+}
+
+enum SaverDateMode {
+  linked('Follow clock'),
+  independent('Separate widget'),
+  hidden('Hidden');
+
+  const SaverDateMode(this.label);
+  final String label;
+}
+
+enum SaverWidgetShape {
+  rounded('Rounded'),
+  square('Square corners'),
+  pill('Pill');
+
+  const SaverWidgetShape(this.label);
+  final String label;
+
+  BorderRadius get radius => switch (this) {
+    rounded => BorderRadius.circular(16),
+    square => BorderRadius.zero,
+    pill => BorderRadius.circular(999),
+  };
 }

@@ -137,7 +137,8 @@ class ArcDisplayPage extends StatelessWidget {
           for (final kind in SaverWidgetKind.values)
             FocusableSettingsTile(
               title: Text(kind.label),
-              subtitle: Text(settings.saverWidgetEnabled(kind) ? 'On' : 'Off'),
+              subtitle: Text(kind == SaverWidgetKind.date
+                  ? settings.saverDateMode.label : settings.saverWidgetEnabled(kind) ? 'On' : 'Off'),
               showChevron: true,
               onPressed: () => Navigator.of(context).pushNamed(_widgetRoute(kind)),
             ),
@@ -241,7 +242,9 @@ class ArcDisplayPage extends StatelessWidget {
       SaverWidgetKind.photos => ['Crop to fill', 'Fit entire photo'],
       SaverWidgetKind.system => ['Overview', 'Memory and storage', 'Network'],
       SaverWidgetKind.clock => const <String>[],
+      SaverWidgetKind.date => ['System format', 'Full date', 'Short date', 'Weekday', 'ISO date'],
     };
+    final isClockOrDate = kind == SaverWidgetKind.clock || kind == SaverWidgetKind.date;
     final width = settings.saverWidgetWidth(kind);
     final height = settings.saverWidgetHeight(kind);
     Future<void> setDimension({required bool horizontal}) async {
@@ -250,8 +253,8 @@ class ArcDisplayPage extends StatelessWidget {
         title: horizontal ? 'Width (length)' : 'Height',
         unit: ' dp',
         current: horizontal ? width : height,
-        suggested: horizontal ? 360 : 160,
-        minimum: horizontal ? 160 : 72,
+        suggested: horizontal ? (kind == SaverWidgetKind.clock ? 550 : 360) : (kind == SaverWidgetKind.date ? 80 : 160),
+        minimum: horizontal ? 160 : (kind == SaverWidgetKind.date ? 36 : 72),
         maximum: horizontal ? 1200 : 650,
         automaticLabel: 'Use automatic size',
         alignment: settings.saverWidgetPosition(kind).alignment.y < 0
@@ -268,8 +271,12 @@ class ArcDisplayPage extends StatelessWidget {
       }
     }
     return [
-      _toggle('Show ${kind.label.toLowerCase()}', settings.saverWidgetEnabled(kind),
-          (value) => settings.setSaverWidgetEnabled(kind, value)),
+      if (kind == SaverWidgetKind.date)
+        _choice('Date display', settings.saverDateMode, SaverDateMode.values,
+            settings.setSaverDateMode, label: (value) => value.label)
+      else
+        _toggle('Show ${kind.label.toLowerCase()}', settings.saverWidgetEnabled(kind),
+            (value) => settings.setSaverWidgetEnabled(kind, value)),
       if (layouts.isNotEmpty)
         _choice('Layout', settings.saverWidgetLayout(kind), layouts,
             (value) => settings.setSaverWidgetLayout(kind, value)),
@@ -290,11 +297,18 @@ class ArcDisplayPage extends StatelessWidget {
       ),
       _choice('Position', settings.saverWidgetPosition(kind), SaverWidgetPosition.values,
           (value) => settings.setSaverWidgetPosition(kind, value), label: (value) => value.label),
+      if (isClockOrDate)
+        _choice('Shape', settings.saverWidgetShape(kind), SaverWidgetShape.values,
+            (value) => settings.setSaverWidgetShape(kind, value), label: (value) => value.label),
       _choice('Background color', settings.saverWidgetColor(kind), SaverWidgetColor.values,
           (value) => settings.setSaverWidgetColor(kind, value), label: (value) => value.label),
       _choice('Background opacity', settings.saverWidgetOpacity(kind), [0, 15, 25, 35, 45, 60, 75, 90, 100],
           (value) => settings.setSaverWidgetOpacity(kind, value),
           label: (value) => value == 0 ? 'Transparent' : '$value%', adjustable: true),
+      if (isClockOrDate)
+        _choice('Text opacity', settings.saverWidgetTextOpacity(kind), [25, 40, 55, 70, 85, 100],
+            (value) => settings.setSaverWidgetTextOpacity(kind, value),
+            label: (value) => '$value%', adjustable: true),
       if (kind != SaverWidgetKind.weather)
         _toggle('Show border', settings.saverWidgetBorder(kind),
             (value) => settings.setSaverWidgetBorder(kind, value)),

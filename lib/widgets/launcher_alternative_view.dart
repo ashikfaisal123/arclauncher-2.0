@@ -22,9 +22,10 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 class AlternativeLauncherView extends StatelessWidget {
-  const AlternativeLauncherView({super.key, this.compact = false});
+  const AlternativeLauncherView({super.key, this.compact = false, this.showDate = true});
 
   final bool compact;
+  final bool showDate;
 
   @override
   Widget build(BuildContext context) => Selector<SettingsService, (String, String, String)>(
@@ -36,15 +37,10 @@ class AlternativeLauncherView extends StatelessWidget {
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
           _buildClock(context, timeFormat, clockStyle),
-          const SizedBox(height: 16),
-          DateTimeWidget(dateFormat,
-            updateInterval: const Duration(minutes: 1),
-            textStyle: Theme.of(context).textTheme.headlineLarge!.copyWith(
-              fontSize: 56,
-              fontWeight: FontWeight.w300,
-              shadows: const [Shadow(color: Colors.black54, offset: Offset(1, 1), blurRadius: 12)],
-            )
-          )
+          if (showDate) ...[
+            const SizedBox(height: 16),
+            ScreensaverDateText(format: dateFormat),
+          ],
         ],
       );
     },
@@ -132,4 +128,22 @@ class AlternativeLauncherView extends StatelessWidget {
       ),
     );
   }
+}
+
+class ScreensaverDateText extends StatelessWidget {
+  const ScreensaverDateText({super.key, required this.format, this.fontSize = 56});
+
+  final String format;
+  final double fontSize;
+
+  @override
+  Widget build(BuildContext context) => DateTimeWidget(
+    format,
+    updateInterval: const Duration(minutes: 1),
+    textStyle: Theme.of(context).textTheme.headlineLarge!.copyWith(
+      fontSize: fontSize,
+      fontWeight: FontWeight.w300,
+      shadows: const [Shadow(color: Colors.black54, offset: Offset(1, 1), blurRadius: 12)],
+    ),
+  );
 }

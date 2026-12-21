@@ -127,6 +127,7 @@ class ArcScreensaver extends StatelessWidget {
     final width = switch (kind) {
       SaverWidgetKind.weather => layout == 'Current conditions' ? 345.0 : 460.0,
       SaverWidgetKind.clock => 550.0,
+      SaverWidgetKind.date => 420.0,
       SaverWidgetKind.photos => 300.0,
       SaverWidgetKind.system => 320.0,
     };
@@ -138,7 +139,7 @@ class ArcScreensaver extends StatelessWidget {
             .withLightness(.18).toColor();
     final decoration = BoxDecoration(
       color: color.withValues(alpha: settings.saverWidgetOpacity(kind) / 100),
-      borderRadius: BorderRadius.circular(16),
+      borderRadius: settings.saverWidgetShape(kind).radius,
       border: kind != SaverWidgetKind.weather && settings.saverWidgetBorder(kind)
           ? Border.all(color: Colors.white38) : null,
     );
@@ -148,7 +149,29 @@ class ArcScreensaver extends StatelessWidget {
         animate: settings.arcSaverWeatherAnimation,
         decoration: explicitHeight == 0 ? decoration : const BoxDecoration(),
       ),
-      SaverWidgetKind.clock => const AlternativeLauncherView(compact: true),
+      SaverWidgetKind.clock => Opacity(
+        opacity: settings.saverWidgetTextOpacity(kind) / 100,
+        child: AlternativeLauncherView(
+          compact: true,
+          showDate: settings.saverDateMode == SaverDateMode.linked &&
+              dimensionPreview?.kind != SaverWidgetKind.date,
+        ),
+      ),
+      SaverWidgetKind.date => Opacity(
+        opacity: settings.saverWidgetTextOpacity(kind) / 100,
+        child: Center(
+          child: ScreensaverDateText(
+            format: switch (layout) {
+              'Full date' => 'EEEE, MMMM d',
+              'Short date' => 'EEE, MMM d',
+              'Weekday' => 'EEEE',
+              'ISO date' => 'yyyy-MM-dd',
+              _ => settings.dateFormat,
+            },
+            fontSize: 40,
+          ),
+        ),
+      ),
       SaverWidgetKind.photos => SizedBox(
         height: width * 9 / 16,
         child: ClipRRect(
