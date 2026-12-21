@@ -21,12 +21,12 @@ import 'wallpaper_video_background.dart';
 class ArcScreensaver extends StatefulWidget {
   const ArcScreensaver({
     super.key,
-    this.dimensionPreview,
+    this.widgetPreview,
     this.previewBackground,
     this.onBack,
   });
 
-  final ({SaverWidgetKind kind, bool horizontal, int value})? dimensionPreview;
+  final SaverWidgetPreview? widgetPreview;
   final String? previewBackground;
   final VoidCallback? onBack;
   static bool _showing = false;
@@ -103,6 +103,24 @@ class _ArcScreensaverState extends State<ArcScreensaver> {
   Color? _wallpaperAccent;
   int _paletteRequest = 0;
 
+  T _value<T extends Object>(SaverWidgetKind kind, SaverWidgetField field, T saved) {
+    final preview = widget.widgetPreview;
+    return preview != null && preview.kind == kind && preview.field == field
+        ? preview.value as T : saved;
+  }
+
+  SaverDateMode _dateMode(SettingsService settings) =>
+      _value(SaverWidgetKind.date, SaverWidgetField.dateMode, settings.saverDateMode);
+
+  bool _visible(SettingsService settings, SaverWidgetKind kind) {
+    final preview = widget.widgetPreview;
+    if (kind == SaverWidgetKind.date && preview?.field == SaverWidgetField.dateMode) {
+      return _dateMode(settings) == SaverDateMode.independent;
+    }
+    if (preview?.kind == kind && preview?.field != SaverWidgetField.enabled) return true;
+    return _value(kind, SaverWidgetField.enabled, settings.saverWidgetEnabled(kind));
+  }
+
   void _sampleWallpaper(ImageProvider? image) {
     if (image == _sampledImage) return;
     _sampledImage = image;
@@ -121,7 +139,7 @@ class _ArcScreensaverState extends State<ArcScreensaver> {
   @override
   Widget build(BuildContext context) {
     final settings = context.watch<SettingsService>();
-    final dimensionPreview = widget.dimensionPreview;
+    final preview = widget.widgetPreview;
     final onBack = widget.onBack;
     final mode = widget.previewBackground ?? settings.arcSaverBackground;
     if (_backgroundMode != mode) {
@@ -131,8 +149,8 @@ class _ArcScreensaverState extends State<ArcScreensaver> {
       _paletteRequest++;
     }
     final samplePalette = SaverWidgetKind.values.any((kind) =>
-        (settings.saverWidgetEnabled(kind) || dimensionPreview?.kind == kind) &&
-        settings.saverWidgetWallpaperBlend(kind) > 0);
+        _visible(settings, kind) &&
+        _value(kind, SaverWidgetField.wallpaperBlend, settings.saverWidgetWallpaperBlend(kind)) > 0);
     if (samplePalette && mode == SettingsService.uhdPaperSaverBackground) {
       _sampleWallpaper(context.select<UhdPaperScreensaver, ImageProvider?>(
         (source) => source.image,
@@ -141,9 +159,9 @@ class _ArcScreensaverState extends State<ArcScreensaver> {
     return Scaffold(
       backgroundColor: Colors.black,
       body: Focus(
-        autofocus: dimensionPreview == null,
+        autofocus: preview == null,
         onKeyEvent: (_, event) {
-          if (dimensionPreview != null) return KeyEventResult.ignored;
+          if (preview != null) return KeyEventResult.ignored;
           // Ignore the release of the key used to start the preview.
           if (event is KeyDownEvent) {
             final key = event.logicalKey;
@@ -159,7 +177,7 @@ class _ArcScreensaverState extends State<ArcScreensaver> {
         },
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
-          onTap: dimensionPreview == null ? () => Navigator.of(context).pop() : null,
+          onTap: preview == null ? () => Navigator.of(context).pop() : null,
           child: Stack(
             fit: StackFit.expand,
             children: [
@@ -170,7 +188,7 @@ class _ArcScreensaverState extends State<ArcScreensaver> {
                 ),
               ),
               for (final kind in SaverWidgetKind.values)
-                if (settings.saverWidgetEnabled(kind) || dimensionPreview?.kind == kind)
+                if (_visible(settings, kind))
                   _widget(context, settings, kind),
             ],
           ),
@@ -180,8 +198,9 @@ class _ArcScreensaverState extends State<ArcScreensaver> {
   }
 
   Widget _widget(BuildContext context, SettingsService settings, SaverWidgetKind kind) {
-    final dimensionPreview = widget.dimensionPreview;
-    final layout = settings.saverWidgetLayout(kind);
+    final preview = widget.widgetPreview;
+    T value<T extends Object>(SaverWidgetField field, T saved) => _value(kind, field, saved);
+    final layout = value(SaverWidgetField.layout, settings.saverWidgetLayout(kind));
     final width = switch (kind) {
       SaverWidgetKind.weather => layout == 'Current conditions' ? 345.0 : 460.0,
       SaverWidgetKind.clock => 550.0,
@@ -189,16 +208,15 @@ class _ArcScreensaverState extends State<ArcScreensaver> {
       SaverWidgetKind.photos => 300.0,
       SaverWidgetKind.system => 320.0,
     };
-    final preview = dimensionPreview?.kind == kind ? dimensionPreview : null;
-    final explicitWidth = preview?.horizontal == true ? preview!.value : settings.saverWidgetWidth(kind);
-    final explicitHeight = preview?.horizontal == false ? preview!.value : settings.saverWidgetHeight(kind);
+    final explicitWidth = value(SaverWidgetField.width, settings.saverWidgetWidth(kind));
+    final explicitHeight = value(SaverWidgetField.height, settings.saverWidgetHeight(kind));
     final homeAccent = context.select<WallpaperService, Color?>((service) => service.widgetAccent);
     final saverAccent = _backgroundMode == 'Black'
         ? const Color(0xFF909090)
         : _wallpaperAccent;
     final wallpaperAccent = saverAccent ?? homeAccent;
-    final blend = settings.saverWidgetWallpaperBlend(kind) / 100;
-    final baseColor = settings.saverWidgetColor(kind).color ??
+    final blend = value(SaverWidgetField.wallpaperBlend, settings.saverWidgetWallpaperBlend(kind)) / 100;
+    final baseColor = value(SaverWidgetField.color, settings.saverWidgetColor(kind)).color ??
         HSLColor.fromColor(homeAccent ?? const Color(0xFF354060)).withLightness(.18).toColor();
     final color = kind == SaverWidgetKind.weather || wallpaperAccent == null ? baseColor
         : Color.lerp(baseColor,
@@ -210,16 +228,17 @@ class _ArcScreensaverState extends State<ArcScreensaver> {
       blend,
     );
     final decoration = BoxDecoration(
-      color: color.withValues(alpha: settings.saverWidgetOpacity(kind) / 100),
-      borderRadius: settings.saverWidgetShape(kind).radius,
-      border: kind != SaverWidgetKind.weather && settings.saverWidgetBorder(kind)
+      color: color.withValues(alpha: value(SaverWidgetField.backgroundOpacity, settings.saverWidgetOpacity(kind)) / 100),
+      borderRadius: value(SaverWidgetField.shape, settings.saverWidgetShape(kind)).radius,
+      border: kind != SaverWidgetKind.weather && value(SaverWidgetField.border, settings.saverWidgetBorder(kind))
           ? Border.all(color: Colors.white38) : null,
     );
-    final contentOpacity = settings.saverWidgetTextOpacity(kind).clamp(0, 100) / 100;
+    final contentOpacity = value(SaverWidgetField.contentOpacity, settings.saverWidgetTextOpacity(kind)).clamp(0, 100) / 100;
+    final photoSeconds = value(SaverWidgetField.photoInterval, settings.saverPhotoWidgetSeconds);
     final Widget content = switch (kind) {
       SaverWidgetKind.weather => ScreensaverWeather(
         layout: layout,
-        animate: settings.arcSaverWeatherAnimation,
+        animate: value(SaverWidgetField.animation, settings.arcSaverWeatherAnimation),
         contentOpacity: contentOpacity,
         wallpaperBlend: blend,
         wallpaperAccent: saverAccent,
@@ -227,8 +246,9 @@ class _ArcScreensaverState extends State<ArcScreensaver> {
       ),
       SaverWidgetKind.clock => AlternativeLauncherView(
           compact: true,
-          showDate: settings.saverDateMode == SaverDateMode.linked &&
-              dimensionPreview?.kind != SaverWidgetKind.date,
+          clockStyle: value(SaverWidgetField.clockStyle, settings.screensaverClockStyle),
+          showDate: _dateMode(settings) == SaverDateMode.linked &&
+              (preview?.kind != SaverWidgetKind.date || preview?.field == SaverWidgetField.dateMode),
       ),
       SaverWidgetKind.date => Center(
           child: ScreensaverDateText(
@@ -247,8 +267,8 @@ class _ArcScreensaverState extends State<ArcScreensaver> {
         child: ClipRRect(
           borderRadius: BorderRadius.circular(14),
           child: _SaverSlideshow(
-            key: ValueKey(settings.saverPhotoWidgetSeconds),
-            seconds: settings.saverPhotoWidgetSeconds,
+            key: ValueKey(photoSeconds),
+            seconds: photoSeconds,
             fit: layout == 'Fit entire photo' ? BoxFit.contain : BoxFit.cover,
             tint: wallpaperAccent?.withValues(alpha: blend * .22),
           ),
@@ -274,13 +294,13 @@ class _ArcScreensaverState extends State<ArcScreensaver> {
     );
     return Align(
       key: ValueKey(kind),
-      alignment: settings.saverWidgetPosition(kind).alignment,
+      alignment: value(SaverWidgetField.position, settings.saverWidgetPosition(kind)).alignment,
       child: Padding(
         padding: const EdgeInsets.all(32),
         child: DecoratedBox(
           decoration: explicitHeight > 0 ? decoration : const BoxDecoration(),
           child: SizedBox(
-            width: explicitWidth > 0 ? explicitWidth.toDouble() : width * settings.saverWidgetSize(kind) / 100,
+            width: explicitWidth > 0 ? explicitWidth.toDouble() : width * value(SaverWidgetField.size, settings.saverWidgetSize(kind)) / 100,
             height: explicitHeight > 0 ? explicitHeight.toDouble() : null,
             child: Padding(
               padding: EdgeInsets.all(explicitHeight > 0 && kind != SaverWidgetKind.weather ? 12 : 0),

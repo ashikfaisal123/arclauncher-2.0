@@ -22,10 +22,13 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 class AlternativeLauncherView extends StatelessWidget {
-  const AlternativeLauncherView({super.key, this.compact = false, this.showDate = true});
+  const AlternativeLauncherView({
+    super.key, this.compact = false, this.showDate = true, this.clockStyle,
+  });
 
   final bool compact;
   final bool showDate;
+  final String? clockStyle;
 
   @override
   Widget build(BuildContext context) => Selector<SettingsService, (String, String, String)>(
@@ -36,7 +39,7 @@ class AlternativeLauncherView extends StatelessWidget {
         mainAxisSize: compact ? MainAxisSize.min : MainAxisSize.max,
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          _buildClock(context, timeFormat, clockStyle),
+          _buildClock(context, timeFormat, this.clockStyle ?? clockStyle),
           if (showDate) ...[
             const SizedBox(height: 16),
             ScreensaverDateText(format: dateFormat),

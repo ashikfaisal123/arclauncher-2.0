@@ -14,7 +14,6 @@ import '../home_widgets.dart';
 
 import 'accent_color_page.dart';
 import 'focusable_settings_tile.dart';
-import 'screensaver_clock_style_page.dart';
 import 'uhd_paper_panel_page.dart';
 import 'settings_theme.dart';
 import 'widget_dimension_dialog.dart';
@@ -246,6 +245,32 @@ class ArcDisplayPage extends StatelessWidget {
     final isClockOrDate = kind == SaverWidgetKind.clock || kind == SaverWidgetKind.date;
     final width = settings.saverWidgetWidth(kind);
     final height = settings.saverWidgetHeight(kind);
+    final position = settings.saverWidgetPosition(kind).alignment;
+    final alignment = position.y < 0 ? Alignment.bottomCenter : Alignment.topCenter;
+    Widget preview(SaverWidgetField field, Object value) => ArcScreensaver(
+      widgetPreview: (kind: kind, field: field, value: value),
+    );
+
+    Widget choice<T extends Object>(
+      String title, SaverWidgetField field, T current, List<T> choices,
+      Future<void> Function(T) save, String Function(T) label,
+    ) => FocusableSettingsTile(
+      title: Text(title),
+      subtitle: Text(label(current)),
+      showChevron: true,
+      onPressed: () async {
+        final value = await editWidgetChoice(
+          context, title: title, current: current, choices: choices, label: label,
+          alignment: alignment, preview: (_, value) => preview(field, value),
+        );
+        if (value != null && value != current && context.mounted) await save(value);
+      },
+    );
+
+    final percentageSteps = [for (var value = 0; value <= 100; value += 5) value];
+    String percent(int value) => '$value%';
+    String text(String value) => value;
+    String toggle(bool value) => value ? 'On' : 'Off';
     Future<void> setDimension({required bool horizontal}) async {
       final value = await editWidgetDimension(
         context,
@@ -256,10 +281,9 @@ class ArcDisplayPage extends StatelessWidget {
         minimum: horizontal ? 160 : (kind == SaverWidgetKind.date ? 36 : 72),
         maximum: horizontal ? 1200 : 650,
         automaticLabel: 'Use automatic size',
-        alignment: settings.saverWidgetPosition(kind).alignment.y < 0
-            ? Alignment.bottomCenter : Alignment.topCenter,
-        preview: (_, value) => ArcScreensaver(
-          dimensionPreview: (kind: kind, horizontal: horizontal, value: value),
+        alignment: alignment,
+        preview: (_, value) => preview(
+          horizontal ? SaverWidgetField.width : SaverWidgetField.height, value,
         ),
       );
       if (value == null || !context.mounted) return;
@@ -271,17 +295,18 @@ class ArcDisplayPage extends StatelessWidget {
     }
     return [
       if (kind == SaverWidgetKind.date)
-        _choice('Date display', settings.saverDateMode, SaverDateMode.values,
-            settings.setSaverDateMode, label: (value) => value.label)
+        choice('Date display', SaverWidgetField.dateMode, settings.saverDateMode,
+            SaverDateMode.values, settings.setSaverDateMode, (value) => value.label)
       else
-        _toggle('Show ${kind.label.toLowerCase()}', settings.saverWidgetEnabled(kind),
-            (value) => settings.setSaverWidgetEnabled(kind, value)),
+        choice('Show ${kind.label.toLowerCase()}', SaverWidgetField.enabled,
+            settings.saverWidgetEnabled(kind), [false, true],
+            (value) => settings.setSaverWidgetEnabled(kind, value), toggle),
       if (layouts.isNotEmpty)
-        _choice('Layout', settings.saverWidgetLayout(kind), layouts,
-            (value) => settings.setSaverWidgetLayout(kind, value)),
-      _choice('Size', settings.saverWidgetSize(kind), [60, 75, 90, 100, 115, 130, 150, 175],
-          (value) => settings.setSaverWidgetSize(kind, value),
-          label: (value) => '$value%', adjustable: true),
+        choice('Layout', SaverWidgetField.layout, settings.saverWidgetLayout(kind), layouts,
+            (value) => settings.setSaverWidgetLayout(kind, value), text),
+      choice('Size', SaverWidgetField.size, settings.saverWidgetSize(kind),
+          [60, 75, 90, 100, 115, 130, 150, 175],
+          (value) => settings.setSaverWidgetSize(kind, value), percent),
       FocusableSettingsTile(
         title: const Text('Width (length)'),
         subtitle: Text(width == 0 ? 'Automatic' : '$width dp'),
@@ -294,30 +319,31 @@ class ArcDisplayPage extends StatelessWidget {
         showChevron: true,
         onPressed: () => setDimension(horizontal: false),
       ),
-      _choice('Position', settings.saverWidgetPosition(kind), SaverWidgetPosition.values,
-          (value) => settings.setSaverWidgetPosition(kind, value), label: (value) => value.label),
+      choice('Position', SaverWidgetField.position, settings.saverWidgetPosition(kind),
+          SaverWidgetPosition.values, (value) => settings.setSaverWidgetPosition(kind, value),
+          (value) => value.label),
       if (isClockOrDate)
-        _choice('Shape', settings.saverWidgetShape(kind), SaverWidgetShape.values,
-            (value) => settings.setSaverWidgetShape(kind, value), label: (value) => value.label),
-      _choice('Background color', settings.saverWidgetColor(kind), SaverWidgetColor.values,
-          (value) => settings.setSaverWidgetColor(kind, value), label: (value) => value.label),
-      _choice('Background opacity', settings.saverWidgetOpacity(kind), [0, 15, 25, 35, 45, 60, 75, 90, 100],
-          (value) => settings.setSaverWidgetOpacity(kind, value),
-          label: (value) => value == 0 ? 'Transparent' : '$value%', adjustable: true),
-        _choice(kind == SaverWidgetKind.weather ? 'Text and icon opacity' : 'Content opacity',
-            settings.saverWidgetTextOpacity(kind),
-            [for (var value = 0; value <= 100; value += 5) value],
-            (value) => settings.setSaverWidgetTextOpacity(kind, value),
-            label: (value) => '$value%', adjustable: true),
-      _choice('Wallpaper color blend', settings.saverWidgetWallpaperBlend(kind),
-          [for (var value = 0; value <= 100; value += 5) value],
-          (value) => settings.setSaverWidgetWallpaperBlend(kind, value),
-          label: (value) => '$value%', adjustable: true),
+        choice('Shape', SaverWidgetField.shape, settings.saverWidgetShape(kind),
+            SaverWidgetShape.values, (value) => settings.setSaverWidgetShape(kind, value),
+            (value) => value.label),
+      choice('Background color', SaverWidgetField.color, settings.saverWidgetColor(kind),
+          SaverWidgetColor.values, (value) => settings.setSaverWidgetColor(kind, value),
+          (value) => value.label),
+      choice('Background opacity', SaverWidgetField.backgroundOpacity,
+          settings.saverWidgetOpacity(kind), percentageSteps,
+          (value) => settings.setSaverWidgetOpacity(kind, value), percent),
+      choice(kind == SaverWidgetKind.weather ? 'Text and icon opacity' : 'Content opacity',
+          SaverWidgetField.contentOpacity, settings.saverWidgetTextOpacity(kind), percentageSteps,
+          (value) => settings.setSaverWidgetTextOpacity(kind, value), percent),
+      choice('Wallpaper color blend', SaverWidgetField.wallpaperBlend,
+          settings.saverWidgetWallpaperBlend(kind), percentageSteps,
+          (value) => settings.setSaverWidgetWallpaperBlend(kind, value), percent),
       if (kind != SaverWidgetKind.weather)
-        _toggle('Show border', settings.saverWidgetBorder(kind),
-            (value) => settings.setSaverWidgetBorder(kind, value)),
+        choice('Show border', SaverWidgetField.border, settings.saverWidgetBorder(kind),
+            [false, true], (value) => settings.setSaverWidgetBorder(kind, value), toggle),
       if (kind == SaverWidgetKind.weather) ...[
-        _toggle('Animate weather icons', settings.arcSaverWeatherAnimation, settings.setArcSaverWeatherAnimation),
+        choice('Animate weather icons', SaverWidgetField.animation, settings.arcSaverWeatherAnimation,
+            [false, true], settings.setArcSaverWeatherAnimation, toggle),
         FocusableSettingsTile(
           title: const Text('Weather location'),
           showChevron: true,
@@ -325,18 +351,17 @@ class ArcDisplayPage extends StatelessWidget {
         ),
       ],
       if (kind == SaverWidgetKind.clock)
-        FocusableSettingsTile(
-          title: const Text('Clock style'),
-          showChevron: true,
-          onPressed: () => Navigator.of(context).pushNamed(ScreensaverClockStylePage.routeName),
-        ),
+        choice('Clock style', SaverWidgetField.clockStyle, settings.screensaverClockStyle,
+            ['minimal', 'bold', 'retro', 'elegant', 'neon', 'pixel', 'digital'],
+            settings.setScreensaverClockStyle,
+            (value) => '${value[0].toUpperCase()}${value.substring(1)}'),
       if (kind == SaverWidgetKind.photos) ...[
         FocusableSettingsTile(
           title: const Text('Manage slideshow photos'),
           onPressed: () => manageScreensaverPhotos(context),
         ),
-        _choice('Photo interval', settings.saverPhotoWidgetSeconds, [5, 10, 15, 30, 60, 120],
-            settings.setSaverPhotoWidgetSeconds, label: (value) => '$value seconds', adjustable: true),
+        choice('Photo interval', SaverWidgetField.photoInterval, settings.saverPhotoWidgetSeconds,
+            [5, 10, 15, 30, 60, 120], settings.setSaverPhotoWidgetSeconds, (value) => '$value seconds'),
       ],
       FocusableSettingsTile(
         title: const Text('Preview screensaver'),

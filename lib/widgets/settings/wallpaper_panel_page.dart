@@ -27,6 +27,7 @@ import 'package:arclauncher/widgets/settings/gradient_panel_page.dart';
 import 'package:arclauncher/widgets/settings/wallpaper_hour_page.dart';
 import 'package:arclauncher/widgets/settings/wallpaper_sources_page.dart';
 import 'package:arclauncher/widgets/tv_media_picker.dart';
+import 'package:arclauncher/widgets/home_widgets.dart';
 import 'package:arclauncher/widgets/settings/settings_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -80,18 +81,24 @@ class WallpaperPanelPage extends StatelessWidget {
               Consumer<SettingsService>(
                 builder: (_, settings, __) => Column(
                   children: [
-                    _weatherSlider(
+                    _weatherAppearance(
+                      context,
                       'Weather text and icon opacity',
+                      HomeWidgetAppearance.content,
                       settings.homeWeatherOpacity,
                       settings.setHomeWeatherOpacity,
                     ),
-                    _weatherSlider(
+                    _weatherAppearance(
+                      context,
                       'Weather background opacity',
+                      HomeWidgetAppearance.background,
                       settings.homeWeatherBackgroundOpacity,
                       settings.setHomeWeatherBackgroundOpacity,
                     ),
-                    _weatherSlider(
+                    _weatherAppearance(
+                      context,
                       'Weather wallpaper color blend',
+                      HomeWidgetAppearance.blend,
                       settings.weatherWallpaperBlend(screensaver: false),
                       (value) => settings.setWeatherWallpaperBlend(value, screensaver: false),
                     ),
@@ -183,18 +190,15 @@ class WallpaperPanelPage extends StatelessWidget {
     );
   }
 
-  Widget _weatherSlider(String label, int value, ValueChanged<int> change) =>
-      ListTile(
-        title: Text('$label · $value%'),
-        subtitle: Slider(
-          semanticFormatterCallback: (value) => '${value.round()}%',
-          value: value.toDouble(),
-          max: 100,
-          divisions: 20,
-          label: '$value%',
-          onChanged: (value) => change(value.round()),
-        ),
-      );
+  Widget _weatherAppearance(
+    BuildContext context, String label, HomeWidgetAppearance appearance,
+    int value, Future<void> Function(int) change,
+  ) => FocusableSettingsTile(
+    title: Text(label),
+    subtitle: Text('$value%'),
+    showChevron: true,
+    onPressed: () => editHomeWidgetAppearance(context, 'weather', appearance, value, change),
+  );
 
   Future<void> _pickWallpaper(
     BuildContext context,

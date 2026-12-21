@@ -39,7 +39,10 @@ int _installedId(String id) => int.parse(id.substring('installed:'.length));
 const _platform = MethodChannel('me.efesser.flauncher/method');
 const _widgetProviders = EventChannel('local.minipc.arc/widget-providers');
 final _homeWidgets = ChangeNotifier();
-(String, String, String)? _dimensionDraft;
+(String, String, String?)? _dimensionDraft;
+(String, String, int)? _appearanceDraft;
+List<String>? _widgetOrderDraft;
+String? _placementResetDraft;
 const _enabledKey = 'arc_home_widgets';
 const _cityKey = 'arc_widget_city';
 const _photoKey = 'arc_widget_photos';
@@ -231,39 +234,6 @@ class _HomeWidgetSettingsState extends State<HomeWidgetSettings> {
   }
 }
 
-class _OpacityButtons extends StatelessWidget {
-  final int opacity;
-  final ValueChanged<int> change;
-  final String label;
-  const _OpacityButtons({
-    required this.opacity,
-    required this.change,
-    this.label = 'Background',
-  });
-
-  @override
-  Widget build(BuildContext context) => Row(
-    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-    children: [
-      IconButton(
-        tooltip: 'Decrease $label',
-        onPressed: opacity == 0
-            ? null
-            : () => change((opacity - 5).clamp(0, 100).toInt()),
-        icon: const Icon(Icons.remove),
-      ),
-      Flexible(child: Text('$label $opacity%')),
-      IconButton(
-        tooltip: 'Increase $label',
-        onPressed: opacity == 100
-            ? null
-            : () => change((opacity + 5).clamp(0, 100).toInt()),
-        icon: const Icon(Icons.add),
-      ),
-    ],
-  );
-}
-
 const _themes = {
   'Arc': (Color(0xff101c2b), Color(0xff82e6dc)),
   'Monochrome': (Color(0xff202020), Color(0xffeeeeee)),
@@ -304,12 +274,42 @@ String _option(
 ) {
   final draft = _dimensionDraft;
   return draft != null && draft.$1 == id && draft.$2 == key
-      ? draft.$3
+      ? draft.$3 ?? fallback
       : prefs.getString('arc_widget_${key}_$id') ?? fallback;
 }
 
 Future<void> _saveWidget(Future<bool> result) async {
   if (await result) _homeWidgets.notifyListeners();
+}
+
+enum HomeWidgetAppearance {
+  content('Content opacity'),
+  background('Background opacity'),
+  blend('Wallpaper color blend');
+
+  const HomeWidgetAppearance(this.label);
+  final String label;
+}
+
+Future<void> editHomeWidgetAppearance(
+  BuildContext context, String id, HomeWidgetAppearance appearance, int current,
+  Future<void> Function(int) save, {Alignment alignment = Alignment.bottomCenter}
+) async {
+  try {
+    final value = await editWidgetDimension(
+      context, title: appearance.label, unit: '%', current: current,
+      suggested: current, minimum: 0, maximum: 100, divisions: 20,
+      automaticLabel: null, alignment: alignment,
+      onPreview: (value) {
+        _appearanceDraft = (id, appearance.name, value);
+        _homeWidgets.notifyListeners();
+      },
+    );
+    if (value != null && value != current && context.mounted) await save(value);
+  } finally {
+    _appearanceDraft = null;
+    _homeWidgets.notifyListeners();
+  }
 }
 
 Future<bool?> _editWidget(
@@ -318,6 +318,11 @@ Future<bool?> _editWidget(
   String id,
 ) {
   var previewing = false;
+  final box = context.findRenderObject() as RenderBox?;
+  final middle = MediaQuery.sizeOf(context).height / 2;
+  final center = box == null ? null : box.localToGlobal(box.size.center(Offset.zero));
+  final alignment = (center?.dy ?? 0) < middle
+      ? Alignment.bottomCenter : Alignment.topCenter;
   return showDialog<bool>(
   context: context,
   barrierColor: Colors.transparent,
@@ -331,6 +336,32 @@ Future<bool?> _editWidget(
         if (context.mounted) refresh(() {});
       }
 
+      Future<T?> preview<T>(Future<T?> Function() open) async {
+        refresh(() => previewing = true);
+        try {
+          return await open();
+        } finally {
+          _dimensionDraft = null;
+          _appearanceDraft = null;
+          _widgetOrderDraft = null;
+          _placementResetDraft = null;
+          _homeWidgets.notifyListeners();
+          if (context.mounted) refresh(() => previewing = false);
+        }
+      }
+
+      Widget percent(HomeWidgetAppearance appearance, int current, Future<void> Function(int) save) =>
+          _WidgetChoice(
+            label: appearance.label,
+            value: '$current%',
+            onPressed: () => preview(() async {
+              await editHomeWidgetAppearance(
+                context, id, appearance, current, save, alignment: alignment,
+              );
+              return true;
+            }),
+          );
+
       Widget choice(
         String label,
         String key,
@@ -340,10 +371,20 @@ Future<bool?> _editWidget(
         final item = target ?? id;
         return _WidgetChoice(
           label: label,
-          options: options,
           value: _option(prefs, item, key, options.first),
-          onChanged: (value) =>
-              save(prefs.setString('arc_widget_${key}_$item', value)),
+          onPressed: () async {
+            final value = await preview(() => editWidgetChoice(
+              context, title: label, current: _option(prefs, item, key, options.first),
+              choices: options, label: (value) => value, alignment: alignment,
+              onPreview: (value) {
+                _dimensionDraft = (item, key, value);
+                _homeWidgets.notifyListeners();
+              },
+            ));
+            if (value != null && context.mounted) {
+              await save(prefs.setString('arc_widget_${key}_$item', value));
+            }
+          },
         );
       }
 
@@ -359,9 +400,9 @@ Future<bool?> _editWidget(
                 context, title: label, unit: unit,
                 current: int.tryParse(current.replaceAll(unit, '')) ?? 0,
                 suggested: suggested, minimum: min, maximum: max,
-                alignment: Alignment.bottomCenter,
+                alignment: alignment,
                 onPreview: (value) {
-                  _dimensionDraft = (id, key, '$value$unit');
+                  _dimensionDraft = (id, key, value == 0 ? null : '$value$unit');
                   _homeWidgets.notifyListeners();
                 },
               );
@@ -434,25 +475,45 @@ Future<bool?> _editWidget(
                   child: const Text('Play fullscreen slideshow'),
                 ),
               if (prefs.containsKey('arc_widget_xy_$id'))
-                TextButton(
-                  onPressed: () => save(prefs.remove('arc_widget_xy_$id')),
-                  child: const Text('Reset placement'),
+                _WidgetChoice(
+                  label: 'Placement',
+                  value: 'Custom',
+                  onPressed: () async {
+                    final reset = await preview(() => editWidgetChoice(
+                      context, title: 'Placement', current: false, choices: [false, true],
+                      label: (value) => value ? 'Use shelf placement' : 'Custom',
+                      alignment: alignment,
+                      onPreview: (value) {
+                        _placementResetDraft = value ? id : null;
+                        _homeWidgets.notifyListeners();
+                      },
+                    ));
+                    if (reset == true && context.mounted) {
+                      await save(prefs.remove('arc_widget_xy_$id'));
+                    }
+                  },
                 ),
               if (enabled.length > 1)
                 _WidgetChoice(
                   label: 'Position',
                   value: '${enabled.indexOf(id) + 1}',
-                  options: [
-                    for (var i = 0; i < enabled.length; i++) '${i + 1}',
-                  ],
-                  onChanged: (value) => save(
-                    prefs.setStringList(
-                      _enabledKey,
-                      [...enabled]
+                  onPressed: () async {
+                    List<String> ordered(int index) => [...enabled]
                         ..remove(id)
-                        ..insert(int.parse(value) - 1, id),
-                    ),
-                  ),
+                        ..insert(index, id);
+                    final value = await preview(() => editWidgetChoice(
+                      context, title: 'Position', current: enabled.indexOf(id),
+                      choices: [for (var i = 0; i < enabled.length; i++) i],
+                      label: (value) => '${value + 1}', alignment: alignment,
+                      onPreview: (value) {
+                        _widgetOrderDraft = ordered(value);
+                        _homeWidgets.notifyListeners();
+                      },
+                    ));
+                    if (value != null && context.mounted) {
+                      await save(prefs.setStringList(_enabledKey, ordered(value)));
+                    }
+                  },
                 ),
               choice('Shelf alignment', 'alignment', const [
                 'Left',
@@ -528,21 +589,12 @@ Future<bool?> _editWidget(
                 ),
 
               ],
-              _OpacityButtons(
-                label: 'Content opacity',
-                opacity: settings.homeWidgetContentOpacity(id),
-                change: (value) => settings.setHomeWidgetContentOpacity(id, value),
-              ),
-              _OpacityButtons(
-                label: 'Background opacity',
-                opacity: settings.homeWidgetBackgroundOpacity(id),
-                change: (value) => settings.setHomeWidgetBackgroundOpacity(id, value),
-              ),
-              _OpacityButtons(
-                label: 'Wallpaper color blend',
-                opacity: settings.homeWidgetWallpaperBlend(id),
-                change: (value) => settings.setHomeWidgetWallpaperBlend(id, value),
-              ),
+              percent(HomeWidgetAppearance.content, settings.homeWidgetContentOpacity(id),
+                  (value) => settings.setHomeWidgetContentOpacity(id, value)),
+              percent(HomeWidgetAppearance.background, settings.homeWidgetBackgroundOpacity(id),
+                  (value) => settings.setHomeWidgetBackgroundOpacity(id, value)),
+              percent(HomeWidgetAppearance.blend, settings.homeWidgetWallpaperBlend(id),
+                  (value) => settings.setHomeWidgetWallpaperBlend(id, value)),
             ],
           ),
         ),
@@ -560,40 +612,18 @@ Future<bool?> _editWidget(
 
 class _WidgetChoice extends StatelessWidget {
   final String label, value;
-  final List<String> options;
-  final ValueChanged<String>? onChanged;
-  final VoidCallback? onPressed;
+  final VoidCallback onPressed;
   const _WidgetChoice({
     required this.label,
     required this.value,
-    this.options = const [],
-    this.onChanged,
-    this.onPressed,
+    required this.onPressed,
   });
 
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.only(bottom: 6),
     child: OutlinedButton(
-      onPressed:
-          onPressed ??
-          () async {
-            final result = await showDialog<String>(
-              context: context,
-              builder: (context) => SimpleDialog(
-                title: Text(label),
-                children: [
-                  for (final option in options)
-                    TextButton(
-                      autofocus: option == value,
-                      onPressed: () => Navigator.pop(context, option),
-                      child: Text(option == value ? '$option   ✓' : option),
-                    ),
-                ],
-              ),
-            );
-            if (result != null && context.mounted) onChanged?.call(result);
-          },
+      onPressed: onPressed,
       child: Row(
         children: [
           Expanded(child: Text(label)),
@@ -1869,7 +1899,7 @@ Offset _placedOffset(
   Offset legacyOrigin,
   Offset fallback,
 ) {
-  final value = prefs.getStringList('arc_widget_xy_$id');
+  final value = _placementResetDraft == id ? null : prefs.getStringList('arc_widget_xy_$id');
   if (value == null || value.length < 2) {
     return Offset(fallback.dx.clamp(0.0, travel.width), fallback.dy.clamp(0.0, travel.height));
   }
@@ -1992,7 +2022,7 @@ class _HomeWidgetShelfState extends State<HomeWidgetShelf> {
       return ListenableBuilder(
         listenable: _homeWidgets,
         builder: (context, _) {
-          final enabled = (prefs.getStringList(_enabledKey) ?? [])
+          final enabled = (_widgetOrderDraft ?? prefs.getStringList(_enabledKey) ?? [])
               .where((id) => _catalog.containsKey(id) || _isInstalledWidget(id))
               .toList();
           if (enabled.isEmpty) return _underlay(topInset, widget.minimumHeight);
@@ -2929,7 +2959,7 @@ class _WidgetCardState extends State<_WidgetCard> {
         _themes[_option(widget.prefs, widget.id, 'theme', 'Arc')] ??
         _themes['Arc']!;
     final id = widget.id;
-    final (contentOpacity, backgroundOpacity, wallpaperBlend) =
+    final (savedContent, savedBackground, savedBlend) =
         context.select<SettingsService, (int, int, int)>((settings) => (
           settings.homeWidgetContentOpacity(id),
           settings.homeWidgetBackgroundOpacity(id),
@@ -2938,7 +2968,13 @@ class _WidgetCardState extends State<_WidgetCard> {
     final wallpaper = context.select<WallpaperService, Color?>(
       (wallpaper) => wallpaper.widgetAccent,
     );
-    final blend = wallpaperBlend / 100;
+    int appearance(String key, int saved) {
+      final draft = _appearanceDraft;
+      return draft != null && draft.$1 == id && draft.$2 == key ? draft.$3 : saved;
+    }
+    final contentOpacity = appearance('content', savedContent);
+    final backgroundOpacity = appearance('background', savedBackground);
+    final blend = appearance('blend', savedBlend) / 100;
     final accent = Color.lerp(themeAccent, wallpaper ?? themeAccent, blend)!;
     final background = wallpaper == null || id == 'weather' ? themeBackground
         : Color.lerp(themeBackground, HSLColor.fromColor(wallpaper)
@@ -3010,6 +3046,7 @@ class _WidgetCardState extends State<_WidgetCard> {
               _forecast == null
                   ? Text(_weather, maxLines: 3, overflow: TextOverflow.ellipsis)
                   : _ForecastCard(
+                      wallpaperBlend: blend,
                       data: _forecast!,
                       place: _place,
                       units: _units,
@@ -3023,7 +3060,8 @@ class _WidgetCardState extends State<_WidgetCard> {
             'photos' => _photoContent(wallpaper?.withValues(alpha: blend * .22)),
             _ => _metrics(accent),
           };
-    final active = _focused;
+    final active = _focused ||
+        (_dimensionDraft?.$1 == widget.id && _dimensionDraft?.$2 == 'motion');
     return Focus(
         focusNode: _cardFocus,
         skipTraversal: true,

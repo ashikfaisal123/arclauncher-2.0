@@ -64,3 +64,15 @@ enum SaverWidgetShape {
     pill => BorderRadius.circular(999),
   };
 }
+
+enum SaverWidgetField {
+  enabled, dateMode, layout, size, width, height, position, shape, color,
+  backgroundOpacity, contentOpacity, wallpaperBlend, border, animation,
+  clockStyle, photoInterval,
+}
+
+typedef SaverWidgetPreview = ({
+  SaverWidgetKind kind,
+  SaverWidgetField field,
+  Object value,
+});
