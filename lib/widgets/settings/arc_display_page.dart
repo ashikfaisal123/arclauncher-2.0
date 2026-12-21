@@ -17,6 +17,7 @@ import 'focusable_settings_tile.dart';
 import 'screensaver_clock_style_page.dart';
 import 'uhd_paper_panel_page.dart';
 import 'settings_theme.dart';
+import 'widget_dimension_dialog.dart';
 
 class ArcDisplayPage extends StatelessWidget {
   static const iconsRoute = 'arc_home_icons';
@@ -241,6 +242,26 @@ class ArcDisplayPage extends StatelessWidget {
       SaverWidgetKind.system => ['Overview', 'Memory and storage', 'Network'],
       SaverWidgetKind.clock => const <String>[],
     };
+    final width = settings.saverWidgetWidth(kind);
+    final height = settings.saverWidgetHeight(kind);
+    Future<void> setDimension({required bool horizontal}) async {
+      final value = await editWidgetDimension(
+        context,
+        title: horizontal ? 'Width (length)' : 'Height',
+        unit: ' dp',
+        current: horizontal ? width : height,
+        suggested: horizontal ? 360 : 160,
+        minimum: horizontal ? 160 : 72,
+        maximum: horizontal ? 1200 : 650,
+        automaticLabel: 'Use automatic size',
+      );
+      if (value == null || !context.mounted) return;
+      if (horizontal) {
+        await settings.setSaverWidgetWidth(kind, value);
+      } else {
+        await settings.setSaverWidgetHeight(kind, value);
+      }
+    }
     return [
       _toggle('Show ${kind.label.toLowerCase()}', settings.saverWidgetEnabled(kind),
           (value) => settings.setSaverWidgetEnabled(kind, value)),
@@ -250,6 +271,18 @@ class ArcDisplayPage extends StatelessWidget {
       _choice('Size', settings.saverWidgetSize(kind), [60, 75, 90, 100, 115, 130, 150, 175],
           (value) => settings.setSaverWidgetSize(kind, value),
           label: (value) => '$value%', adjustable: true),
+      FocusableSettingsTile(
+        title: const Text('Width (length)'),
+        subtitle: Text(width == 0 ? 'Automatic' : '$width dp'),
+        showChevron: true,
+        onPressed: () => setDimension(horizontal: true),
+      ),
+      FocusableSettingsTile(
+        title: const Text('Height'),
+        subtitle: Text(height == 0 ? 'Automatic' : '$height dp'),
+        showChevron: true,
+        onPressed: () => setDimension(horizontal: false),
+      ),
       _choice('Position', settings.saverWidgetPosition(kind), SaverWidgetPosition.values,
           (value) => settings.setSaverWidgetPosition(kind, value), label: (value) => value.label),
       _choice('Background color', settings.saverWidgetColor(kind), SaverWidgetColor.values,

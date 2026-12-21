@@ -46,6 +46,13 @@ String weatherSkyName(WeatherSky sky) => switch (sky) {
   WeatherSky.storm => 'Thunderstorms',
 };
 
+Color weatherSkyTint(WeatherSky sky) => switch (sky) {
+  WeatherSky.sun || WeatherSky.partly => const Color(0xFFFFB642),
+  WeatherSky.moon || WeatherSky.partlyNight || WeatherSky.storm => const Color(0xFFA8A5FF),
+  WeatherSky.snow => const Color(0xFFB6E6FF),
+  _ => const Color(0xFF48BAFF),
+};
+
 /// A single animation clock for the current conditions and the hourly row.
 class WeatherIconMotion extends StatefulWidget {
   const WeatherIconMotion({
@@ -239,11 +246,7 @@ class _WeatherPainter extends CustomPainter {
   static double _wave(double t) => math.sin(t * _turn);
 
   void _atmosphere(Canvas canvas, double t) {
-    final tone = switch (sky) {
-      WeatherSky.sun || WeatherSky.partly => _gold,
-      WeatherSky.moon || WeatherSky.partlyNight || WeatherSky.storm => const Color(0xFF9E9AFF),
-      _ => _air,
-    };
+    final tone = weatherSkyTint(sky);
     const center = Offset(50, 49);
     final bounds = Rect.fromCircle(center: center, radius: 49);
     canvas.drawCircle(

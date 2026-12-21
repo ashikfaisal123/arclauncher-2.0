@@ -124,6 +124,8 @@ class ArcScreensaver extends StatelessWidget {
       SaverWidgetKind.photos => 300.0,
       SaverWidgetKind.system => 320.0,
     };
+    final explicitWidth = settings.saverWidgetWidth(kind);
+    final explicitHeight = settings.saverWidgetHeight(kind);
     final color = settings.saverWidgetColor(kind).color ??
         HSLColor.fromColor(context.watch<WallpaperService>().widgetAccent ?? const Color(0xFF354060))
             .withLightness(.18).toColor();
@@ -134,7 +136,9 @@ class ArcScreensaver extends StatelessWidget {
     );
     final Widget contents = switch (kind) {
       SaverWidgetKind.weather => ScreensaverWeather(
-        layout: layout, animate: settings.arcSaverWeatherAnimation, decoration: decoration,
+        layout: layout,
+        animate: settings.arcSaverWeatherAnimation,
+        decoration: explicitHeight == 0 ? decoration : const BoxDecoration(),
       ),
       SaverWidgetKind.clock => const AlternativeLauncherView(compact: true),
       SaverWidgetKind.photos => SizedBox(
@@ -150,7 +154,7 @@ class ArcScreensaver extends StatelessWidget {
       ),
       SaverWidgetKind.system => ScreensaverSystemMonitor(layout: layout),
     };
-    final card = kind == SaverWidgetKind.weather ? contents : DecoratedBox(
+    final card = kind == SaverWidgetKind.weather || explicitHeight > 0 ? contents : DecoratedBox(
       decoration: decoration,
       child: Padding(padding: const EdgeInsets.all(12), child: contents),
     );
@@ -159,11 +163,18 @@ class ArcScreensaver extends StatelessWidget {
       alignment: settings.saverWidgetPosition(kind).alignment,
       child: Padding(
         padding: const EdgeInsets.all(32),
-        child: SizedBox(
-          width: width * settings.saverWidgetSize(kind) / 100,
-          child: FittedBox(
-            fit: BoxFit.fitWidth,
-            child: SizedBox(width: width, child: card),
+        child: DecoratedBox(
+          decoration: explicitHeight > 0 ? decoration : const BoxDecoration(),
+          child: SizedBox(
+            width: explicitWidth > 0 ? explicitWidth.toDouble() : width * settings.saverWidgetSize(kind) / 100,
+            height: explicitHeight > 0 ? explicitHeight.toDouble() : null,
+            child: Padding(
+              padding: EdgeInsets.all(explicitHeight > 0 && kind != SaverWidgetKind.weather ? 12 : 0),
+              child: FittedBox(
+                fit: BoxFit.contain,
+                child: SizedBox(width: width, child: card),
+              ),
+            ),
           ),
         ),
       ),

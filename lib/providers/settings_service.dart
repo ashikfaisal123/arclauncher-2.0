@@ -347,6 +347,12 @@ class SettingsService extends ChangeNotifier {
   int saverWidgetSize(SaverWidgetKind kind) =>
       _sharedPreferences.getInt(_saverWidgetKey(kind, 'size')) ?? 100;
 
+  int saverWidgetWidth(SaverWidgetKind kind) =>
+      _sharedPreferences.getInt(_saverWidgetKey(kind, 'width')) ?? 0;
+
+  int saverWidgetHeight(SaverWidgetKind kind) =>
+      _sharedPreferences.getInt(_saverWidgetKey(kind, 'height')) ?? 0;
+
   int saverWidgetOpacity(SaverWidgetKind kind) =>
       _sharedPreferences.getInt(_saverWidgetKey(kind, 'opacity')) ?? kind.opacity;
 
@@ -359,6 +365,10 @@ class SettingsService extends ChangeNotifier {
       _setSaverWidgetString(kind, 'color', value.name);
   Future<void> setSaverWidgetSize(SaverWidgetKind kind, int value) =>
       _setDisplayInt(_saverWidgetKey(kind, 'size'), value);
+  Future<void> setSaverWidgetWidth(SaverWidgetKind kind, int value) =>
+      _setDisplayInt(_saverWidgetKey(kind, 'width'), value);
+  Future<void> setSaverWidgetHeight(SaverWidgetKind kind, int value) =>
+      _setDisplayInt(_saverWidgetKey(kind, 'height'), value);
   Future<void> setSaverWidgetOpacity(SaverWidgetKind kind, int value) =>
       _setDisplayInt(_saverWidgetKey(kind, 'opacity'), value);
   Future<void> setSaverWidgetBorder(SaverWidgetKind kind, bool value) =>

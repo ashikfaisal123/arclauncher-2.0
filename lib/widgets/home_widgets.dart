@@ -15,6 +15,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'weather_glyph.dart';
 import 'weather_source.dart';
+import 'settings/widget_dimension_dialog.dart';
 
 const _catalog = <String, (String, IconData)>{
   'clock': ('Clock', Icons.schedule),
@@ -329,6 +330,26 @@ Future<bool?> _editWidget(
         );
       }
 
+      Widget dimension(String label, String key, String unit, int min, int max, int suggested) {
+        final current = _option(prefs, id, key, 'Size preset');
+        return _WidgetChoice(
+          label: label,
+          value: current,
+          onPressed: () async {
+            final value = await editWidgetDimension(
+              context, title: label, unit: unit,
+              current: int.tryParse(current.replaceAll(unit, '')) ?? 0,
+              suggested: suggested, minimum: min, maximum: max,
+            );
+            if (value == null || !context.mounted) return;
+            final prefKey = 'arc_widget_${key}_$id';
+            await save(value == 0
+                ? prefs.remove(prefKey)
+                : prefs.setString(prefKey, '$value$unit'));
+          },
+        );
+      }
+
       return AlertDialog(
         title: Text('Customize ${_widgetInfo(prefs, id).$1}'),
         content: SizedBox(
@@ -362,26 +383,8 @@ Future<bool?> _editWidget(
                 'Accent',
                 'Strong',
               ]),
-              choice('Width', 'width', const [
-                'Size preset',
-                '20%',
-                '25%',
-                '33%',
-                '40%',
-                '50%',
-                '66%',
-                '75%',
-                '100%',
-              ]),
-              choice('Height', 'height', const [
-                'Size preset',
-                '145 dp',
-                '170 dp',
-                '200 dp',
-                '240 dp',
-                '300 dp',
-                '360 dp',
-              ]),
+              dimension('Width (length)', 'width', '%', 12, 100, 33),
+              dimension('Height', 'height', ' dp', 110, 600, _defaultWidgetHeight(prefs, id).round()),
               choice('Accent motion', 'motion', const [
                 'Off',
                 'Soft glow',
@@ -752,7 +755,6 @@ class _ScreensaverWeatherState extends State<ScreensaverWeather> {
             'Five-day forecast' => 'Five days',
             _ => 'Conditions',
           },
-          accent: const Color(0xFFE6F3FF),
         ),
       ),
     );
@@ -1093,7 +1095,6 @@ class _ForecastCard extends StatelessWidget {
   final Map<String, dynamic> data;
   final String place, units, style;
   final bool animate;
-  final Color accent;
   final VoidCallback? onEdit;
   const _ForecastCard({
     required this.data,
@@ -1101,7 +1102,6 @@ class _ForecastCard extends StatelessWidget {
     required this.units,
     required this.style,
     required this.animate,
-    required this.accent,
     this.onEdit,
   });
   @override
@@ -1130,45 +1130,45 @@ class _ForecastCard extends StatelessWidget {
     final unit = units == 'Fahrenheit' ? 'F' : 'C';
     final hourlyMode = style == 'Hourly';
     final dailyMode = style == 'Five days';
-    final wallpaperTint = context.select<WallpaperService?, Color?>(
-      (service) => service?.widgetAccent,
-    ) ?? accent;
-    final tint = HSLColor.fromColor(wallpaperTint);
+    final tint = HSLColor.fromColor(weatherSkyTint(sky));
     const textShadow = [Shadow(color: Colors.black87, blurRadius: 3, offset: Offset(0, 1))];
     final caption = TextStyle(
-      color: tint.withLightness(.88).toColor(),
+      color: tint.withLightness(.80).toColor().withValues(alpha: .90),
       fontSize: 12,
       fontWeight: FontWeight.w600,
       shadows: textShadow,
     );
-    final labelStyle = TextStyle(
-      color: tint.withLightness(.91).toColor(),
-      fontSize: 12,
-      fontWeight: FontWeight.w700,
-      fontFeatures: const [FontFeature.tabularFigures()],
-      shadows: const [],
-    );
-    final labelEdge = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.5
-      ..strokeJoin = StrokeJoin.round
-      ..color = tint.withLightness(.10).toColor();
-    final edgeStyle = TextStyle(
-      foreground: labelEdge,
-      fontSize: labelStyle.fontSize,
-      fontWeight: labelStyle.fontWeight,
-      fontFeatures: labelStyle.fontFeatures,
-      shadows: const [],
-    );
-    Widget forecastLabel(String text) => Stack(
-      clipBehavior: Clip.none,
-      children: [
-        ExcludeSemantics(child: Text(text, style: edgeStyle, maxLines: 1,
-          overflow: TextOverflow.ellipsis)),
-        Text(text, style: labelStyle, maxLines: 1,
-          overflow: TextOverflow.ellipsis),
-      ],
-    );
+    Widget forecastLabel(String text, WeatherSky condition) {
+      final tone = HSLColor.fromColor(weatherSkyTint(condition));
+      final labelStyle = TextStyle(
+        color: tone.withLightness(.83).toColor().withValues(alpha: .92),
+        fontSize: 12,
+        fontWeight: FontWeight.w700,
+        fontFeatures: const [FontFeature.tabularFigures()],
+        shadows: const [],
+      );
+      final labelEdge = Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.5
+        ..strokeJoin = StrokeJoin.round
+        ..color = tone.withLightness(.10).toColor();
+      final edgeStyle = TextStyle(
+        foreground: labelEdge,
+        fontSize: labelStyle.fontSize,
+        fontWeight: labelStyle.fontWeight,
+        fontFeatures: labelStyle.fontFeatures,
+        shadows: const [],
+      );
+      return Stack(
+        clipBehavior: Clip.none,
+        children: [
+          ExcludeSemantics(child: Text(text, style: edgeStyle, maxLines: 1,
+            overflow: TextOverflow.ellipsis)),
+          Text(text, style: labelStyle, maxLines: 1,
+            overflow: TextOverflow.ellipsis),
+        ],
+      );
+    }
     Widget item(
       String label,
       String value,
@@ -1178,7 +1178,7 @@ class _ForecastCard extends StatelessWidget {
           child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          forecastLabel(label),
+          forecastLabel(label, sky),
           LayoutBuilder(
             builder: (context, constraints) => WeatherGlyph(
               sky,
@@ -1190,7 +1190,7 @@ class _ForecastCard extends StatelessWidget {
               phaseOffset: (hourOffset ?? 0) * 0.17,
             ),
           ),
-          forecastLabel(value),
+          forecastLabel(value, sky),
         ],
       ),
     );
@@ -1228,7 +1228,7 @@ class _ForecastCard extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        color: tint.withLightness(.96).toColor(),
+                        color: tint.withLightness(.90).toColor().withValues(alpha: .94),
                         fontSize: style == 'Minimal' ? 24 : 30,
                         height: 1.06,
                         fontWeight: FontWeight.w600,
@@ -2897,7 +2897,6 @@ class _WidgetCardState extends State<_WidgetCard> {
                           _option(widget.prefs, widget.id, 'animation', 'On') !=
                           'Off',
                       style: _style,
-                      accent: accent,
                       onEdit: _openEditor,
                     ),
             'music' => _musicContent(accent),
