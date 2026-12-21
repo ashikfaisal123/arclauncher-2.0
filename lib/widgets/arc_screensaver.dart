@@ -204,6 +204,8 @@ class _ArcScreensaverState extends State<ArcScreensaver> {
       SaverWidgetKind.weather => ScreensaverWeather(
         layout: layout,
         animate: settings.arcSaverWeatherAnimation,
+        contentOpacity: settings.saverWidgetTextOpacity(kind).clamp(0, 100) / 100,
+        wallpaperBlend: settings.weatherWallpaperBlend(screensaver: true) / 100,
         wallpaperAccent: _backgroundMode == 'Black'
             ? const Color(0xFF909090)
             : _weatherAccent,

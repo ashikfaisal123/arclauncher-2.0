@@ -8,6 +8,7 @@ import 'dart:ui' show FontFeature;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:arclauncher/providers/wallpaper_service.dart';
+import 'package:arclauncher/providers/settings_service.dart';
 import 'package:http/http.dart' as http;
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
@@ -233,7 +234,12 @@ class _HomeWidgetSettingsState extends State<HomeWidgetSettings> {
 class _OpacityButtons extends StatelessWidget {
   final int opacity;
   final ValueChanged<int> change;
-  const _OpacityButtons({required this.opacity, required this.change});
+  final String label;
+  const _OpacityButtons({
+    required this.opacity,
+    required this.change,
+    this.label = 'Background',
+  });
 
   @override
   Widget build(BuildContext context) => Row(
@@ -246,7 +252,7 @@ class _OpacityButtons extends StatelessWidget {
             : () => change((opacity - 5).clamp(0, 100).toInt()),
         icon: const Icon(Icons.remove),
       ),
-      Flexible(child: Text('Background $opacity%')),
+      Flexible(child: Text('$label $opacity%')),
       IconButton(
         tooltip: 'Less transparent',
         onPressed: opacity == 100
@@ -318,6 +324,7 @@ Future<bool?> _editWidget(
   builder: (context) => StatefulBuilder(
     builder: (context, refresh) {
       if (previewing) return const SizedBox.shrink();
+      final settings = id == 'weather' ? context.watch<SettingsService>() : null;
       final enabled = prefs.getStringList(_enabledKey) ?? [];
       Future<void> save(Future<bool> result) async {
         await _saveWidget(result);
@@ -521,11 +528,28 @@ Future<bool?> _editWidget(
                 ),
 
               ],
-              _OpacityButtons(
-                opacity: prefs.getInt('arc_widget_opacity_$id') ?? 35,
-                change: (value) =>
-                    save(prefs.setInt('arc_widget_opacity_$id', value)),
-              ),
+              if (settings != null) ...[
+                _OpacityButtons(
+                  label: 'Text and icons',
+                  opacity: settings.homeWeatherOpacity,
+                  change: settings.setHomeWeatherOpacity,
+                ),
+                _OpacityButtons(
+                  opacity: settings.homeWeatherBackgroundOpacity,
+                  change: settings.setHomeWeatherBackgroundOpacity,
+                ),
+                _OpacityButtons(
+                  label: 'Wallpaper color blend',
+                  opacity: settings.weatherWallpaperBlend(screensaver: false),
+                  change: (value) =>
+                      settings.setWeatherWallpaperBlend(value, screensaver: false),
+                ),
+              ] else
+                _OpacityButtons(
+                  opacity: prefs.getInt('arc_widget_opacity_$id') ?? 35,
+                  change: (value) =>
+                      save(prefs.setInt('arc_widget_opacity_$id', value)),
+                ),
             ],
           ),
         ),
@@ -644,6 +668,8 @@ class ScreensaverWeather extends StatefulWidget {
     required this.animate,
     required this.decoration,
     this.wallpaperAccent,
+    this.contentOpacity = 1,
+    this.wallpaperBlend = .85,
     super.key,
   });
 
@@ -651,6 +677,8 @@ class ScreensaverWeather extends StatefulWidget {
   final bool animate;
   final BoxDecoration decoration;
   final Color? wallpaperAccent;
+  final double contentOpacity;
+  final double wallpaperBlend;
 
   @override
   State<ScreensaverWeather> createState() => _ScreensaverWeatherState();
@@ -770,17 +798,21 @@ class _ScreensaverWeatherState extends State<ScreensaverWeather> {
       decoration: widget.decoration,
       child: Padding(
         padding: const EdgeInsets.fromLTRB(14, 8, 14, 12),
-        child: _ForecastCard(
-          wallpaperAccent: widget.wallpaperAccent,
-          data: forecast,
-          place: _place,
-          units: _units,
-          animate: widget.animate,
-          style: switch (widget.layout) {
-            'Hourly forecast' => 'Hourly',
-            'Five-day forecast' => 'Five days',
-            _ => 'Conditions',
-          },
+        child: Opacity(
+          opacity: widget.contentOpacity,
+          child: _ForecastCard(
+            wallpaperAccent: widget.wallpaperAccent,
+            wallpaperBlend: widget.wallpaperBlend,
+            data: forecast,
+            place: _place,
+            units: _units,
+            animate: widget.animate,
+            style: switch (widget.layout) {
+              'Hourly forecast' => 'Hourly',
+              'Five-day forecast' => 'Five days',
+              _ => 'Conditions',
+            },
+          ),
         ),
       ),
     );
@@ -1123,6 +1155,7 @@ class _ForecastCard extends StatelessWidget {
   final bool animate;
   final VoidCallback? onEdit;
   final Color? wallpaperAccent;
+  final double? wallpaperBlend;
   const _ForecastCard({
     required this.data,
     required this.place,
@@ -1131,6 +1164,7 @@ class _ForecastCard extends StatelessWidget {
     required this.animate,
     this.onEdit,
     this.wallpaperAccent,
+    this.wallpaperBlend,
   });
   @override
   Widget build(BuildContext context) {
@@ -1160,7 +1194,10 @@ class _ForecastCard extends StatelessWidget {
     final dailyMode = style == 'Five days';
     final homeAccent = context.select<WallpaperService?, Color?>((service) => service?.widgetAccent);
     final backgroundAccent = wallpaperAccent ?? homeAccent;
-    final tint = HSLColor.fromColor(weatherSkyTint(sky, backgroundAccent));
+    final blend = wallpaperBlend ??
+        context.select<SettingsService?, double>((settings) =>
+            (settings?.weatherWallpaperBlend(screensaver: false) ?? 85) / 100);
+    final tint = HSLColor.fromColor(weatherSkyTint(sky, backgroundAccent, blend));
     const textShadow = [Shadow(color: Colors.black87, blurRadius: 3, offset: Offset(0, 1))];
     final caption = TextStyle(
       color: tint.withLightness(.80).toColor().withValues(alpha: .90),
@@ -1169,7 +1206,7 @@ class _ForecastCard extends StatelessWidget {
       shadows: textShadow,
     );
     Widget forecastLabel(String text, WeatherSky condition) {
-      final tone = HSLColor.fromColor(weatherSkyTint(condition, backgroundAccent));
+      final tone = HSLColor.fromColor(weatherSkyTint(condition, backgroundAccent, blend));
       final labelStyle = TextStyle(
         color: tone.withLightness(.83).toColor().withValues(alpha: .92),
         fontSize: 12,
@@ -1218,6 +1255,7 @@ class _ForecastCard extends StatelessWidget {
               ),
               animated: hourOffset != null,
               wallpaperAccent: backgroundAccent,
+              wallpaperBlend: blend,
               phaseOffset: (hourOffset ?? 0) * 0.17,
             ),
           ),
@@ -1236,6 +1274,7 @@ class _ForecastCard extends StatelessWidget {
               WeatherGlyph(
                 sky,
                 wallpaperAccent: backgroundAccent,
+                wallpaperBlend: blend,
                 size: hourlyMode || dailyMode
                     ? 58
                     : (style == 'Minimal' ? 48 : 70),
@@ -2983,6 +3022,10 @@ class _WidgetCardState extends State<_WidgetCard> {
             _ => _metrics(accent),
           };
     final active = _focused;
+    final (contentOpacity, backgroundOpacity) = widget.id == 'weather'
+        ? context.select<SettingsService, (int, int)>((settings) =>
+            (settings.homeWeatherOpacity, settings.homeWeatherBackgroundOpacity))
+        : (100, widget.opacity);
     return Focus(
         focusNode: _cardFocus,
         skipTraversal: true,
@@ -3023,7 +3066,7 @@ class _WidgetCardState extends State<_WidgetCard> {
                   : const Duration(milliseconds: 180),
               decoration: BoxDecoration(
                 color: background.withValues(
-                  alpha: widget.opacity.clamp(0, 100) / 100,
+                  alpha: backgroundOpacity.clamp(0, 100) / 100,
                 ),
                 borderRadius: BorderRadius.circular(radius),
                 border: widget.id != 'weather' && (active || border != 'Off')
@@ -3121,7 +3164,9 @@ class _WidgetCardState extends State<_WidgetCard> {
                             ),
                         ],
                       );
-                      return column;
+                      return contentOpacity == 100
+                          ? column
+                          : Opacity(opacity: contentOpacity / 100, child: column);
                     },
                   ),
                 ),

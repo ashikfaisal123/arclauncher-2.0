@@ -78,6 +78,27 @@ class WallpaperPanelPage extends StatelessWidget {
               const SettingsSectionDivider(),
               const LocalWallpaperRotationControls(),
               Consumer<SettingsService>(
+                builder: (_, settings, __) => Column(
+                  children: [
+                    _weatherSlider(
+                      'Weather text and icon opacity',
+                      settings.homeWeatherOpacity,
+                      settings.setHomeWeatherOpacity,
+                    ),
+                    _weatherSlider(
+                      'Weather background opacity',
+                      settings.homeWeatherBackgroundOpacity,
+                      settings.setHomeWeatherBackgroundOpacity,
+                    ),
+                    _weatherSlider(
+                      'Weather wallpaper color blend',
+                      settings.weatherWallpaperBlend(screensaver: false),
+                      (value) => settings.setWeatherWallpaperBlend(value, screensaver: false),
+                    ),
+                  ],
+                ),
+              ),
+              Consumer<SettingsService>(
                 builder: (_, settings, __) => RoundedSwitchListTile(
                   title: const Text('Double-click to change wallpaper'),
                   secondary: const Icon(Icons.mouse_outlined),
@@ -161,6 +182,19 @@ class WallpaperPanelPage extends StatelessWidget {
       ],
     );
   }
+
+  Widget _weatherSlider(String label, int value, ValueChanged<int> change) =>
+      ListTile(
+        title: Text('$label · $value%'),
+        subtitle: Slider(
+          semanticFormatterCallback: (value) => '${value.round()}%',
+          value: value.toDouble(),
+          max: 100,
+          divisions: 20,
+          label: '$value%',
+          onChanged: (value) => change(value.round()),
+        ),
+      );
 
   Future<void> _pickWallpaper(
     BuildContext context,

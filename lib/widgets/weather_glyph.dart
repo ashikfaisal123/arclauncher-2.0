@@ -46,7 +46,7 @@ String weatherSkyName(WeatherSky sky) => switch (sky) {
   WeatherSky.storm => 'Thunderstorms',
 };
 
-Color weatherSkyTint(WeatherSky sky, [Color? wallpaper]) {
+Color weatherSkyTint(WeatherSky sky, [Color? wallpaper, double blend = .85]) {
   final condition = switch (sky) {
     WeatherSky.sun || WeatherSky.partly => const Color(0xFFFFB642),
     WeatherSky.moon || WeatherSky.partlyNight || WeatherSky.storm => const Color(0xFFA8A5FF),
@@ -56,7 +56,7 @@ Color weatherSkyTint(WeatherSky sky, [Color? wallpaper]) {
   if (wallpaper == null) return condition;
   final original = HSLColor.fromColor(condition);
   final background = HSLColor.fromColor(wallpaper);
-  return Color.lerp(condition, background.withLightness(original.lightness).toColor(), .76)!;
+  return Color.lerp(condition, background.withLightness(original.lightness).toColor(), blend)!;
 }
 
 /// A single animation clock for the current conditions and the hourly row.
@@ -134,6 +134,7 @@ class WeatherGlyph extends StatelessWidget {
     this.animated = true,
     this.phaseOffset = 0,
     this.wallpaperAccent,
+    this.wallpaperBlend = .85,
     super.key,
   });
 
@@ -142,6 +143,7 @@ class WeatherGlyph extends StatelessWidget {
   final bool animated;
   final double phaseOffset;
   final Color? wallpaperAccent;
+  final double wallpaperBlend;
 
   @override
   Widget build(BuildContext context) {
@@ -159,6 +161,7 @@ class WeatherGlyph extends StatelessWidget {
               animation ?? _stillWeather,
               phaseOffset,
               wallpaperAccent,
+              wallpaperBlend,
             ),
           ),
         ),
@@ -168,24 +171,27 @@ class WeatherGlyph extends StatelessWidget {
 }
 
 class _WeatherPainter extends CustomPainter {
-  _WeatherPainter(this.sky, this.animation, this.phaseOffset, this.wallpaperAccent)
+  _WeatherPainter(this.sky, this.animation, this.phaseOffset, this.wallpaperAccent,
+      this.wallpaperBlend)
     : super(repaint: animation);
 
   final WeatherSky sky;
   final Animation<double> animation;
   final double phaseOffset;
   final Color? wallpaperAccent;
-  late final _palette = HSLColor.fromColor(weatherSkyTint(sky, wallpaperAccent));
+  final double wallpaperBlend;
+  late final _palette = wallpaperAccent == null ? null : HSLColor.fromColor(wallpaperAccent!);
   final _shades = <Color, Color>{};
 
   Color _shade(Color source) {
-    if (wallpaperAccent == null) return source;
+    final palette = _palette;
+    if (palette == null || wallpaperBlend == 0) return source;
     return _shades.putIfAbsent(source, () {
       final original = HSLColor.fromColor(source);
-      final toned = _palette.withLightness(original.lightness)
-          .withSaturation(original.saturation * .36 + _palette.saturation * .64)
+      final toned = palette.withLightness(original.lightness)
+          .withSaturation(original.saturation * .25 + palette.saturation * .75)
           .withAlpha(original.alpha).toColor();
-      return Color.lerp(source, toned, .83)!;
+      return Color.lerp(source, toned, wallpaperBlend)!;
     });
   }
 
@@ -271,7 +277,7 @@ class _WeatherPainter extends CustomPainter {
   static double _wave(double t) => math.sin(t * _turn);
 
   void _atmosphere(Canvas canvas, double t) {
-    final tone = weatherSkyTint(sky, wallpaperAccent);
+    final tone = weatherSkyTint(sky, wallpaperAccent, wallpaperBlend);
     const center = Offset(50, 49);
     final bounds = Rect.fromCircle(center: center, radius: 49);
     canvas.drawCircle(
@@ -550,6 +556,7 @@ class _WeatherPainter extends CustomPainter {
   bool shouldRepaint(_WeatherPainter oldDelegate) =>
       oldDelegate.sky != sky ||
       oldDelegate.wallpaperAccent != wallpaperAccent ||
+      oldDelegate.wallpaperBlend != wallpaperBlend ||
       oldDelegate.phaseOffset != phaseOffset ||
       oldDelegate.animation != animation;
 }

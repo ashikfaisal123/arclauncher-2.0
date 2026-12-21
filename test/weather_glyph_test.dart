@@ -24,7 +24,7 @@ Future<Uint8List> _imageBytes(WidgetTester tester, Key key) async {
 void main() {
   testWidgets('a wallpaper change repaints a static forecast icon', (tester) async {
     final key = GlobalKey();
-    Future<void> show(Color accent) => tester.pumpWidget(
+    Future<void> show(Color accent, {double blend = .85}) => tester.pumpWidget(
       Directionality(
         textDirection: TextDirection.ltr,
         child: Center(
@@ -35,6 +35,7 @@ void main() {
               size: 44,
               animated: false,
               wallpaperAccent: accent,
+              wallpaperBlend: blend,
             ),
           ),
         ),
@@ -45,6 +46,10 @@ void main() {
     final first = await _imageBytes(tester, key);
     await show(const Color(0xFF9B4378));
     expect(await _imageBytes(tester, key), isNot(equals(first)));
+    await show(const Color(0xFF9B4378), blend: 0);
+    final original = await _imageBytes(tester, key);
+    await show(const Color(0xFF407050), blend: 0);
+    expect(await _imageBytes(tester, key), equals(original));
   });
 
   test('partly cloudy hours distinguish daylight from night', () {

@@ -201,6 +201,23 @@ class SettingsService extends ChangeNotifier {
   SettingsService(this._sharedPreferences);
 
   int get homeIconOpacity => (_sharedPreferences.getInt('home_icon_opacity') ?? 100).clamp(0, 100);
+  int get homeWeatherOpacity =>
+      (_sharedPreferences.getInt('arc_widget_content_opacity_weather') ?? 100).clamp(0, 100);
+  int get homeWeatherBackgroundOpacity =>
+      (_sharedPreferences.getInt('arc_widget_opacity_weather') ?? 35).clamp(0, 100);
+
+  Future<void> setHomeWeatherOpacity(int value) =>
+      _setDisplayInt('arc_widget_content_opacity_weather', value.clamp(0, 100));
+  Future<void> setHomeWeatherBackgroundOpacity(int value) =>
+      _setDisplayInt('arc_widget_opacity_weather', value.clamp(0, 100));
+
+  int weatherWallpaperBlend({required bool screensaver}) =>
+      (_sharedPreferences.getInt(_weatherBlendKey(screensaver)) ?? 85).clamp(0, 100);
+  Future<void> setWeatherWallpaperBlend(int value, {required bool screensaver}) =>
+      _setDisplayInt(_weatherBlendKey(screensaver), value.clamp(0, 100));
+
+  String _weatherBlendKey(bool screensaver) =>
+      screensaver ? 'arc_saver_weather_wallpaper_blend' : 'arc_widget_weather_wallpaper_blend';
   bool get homeIconTint => _sharedPreferences.getBool('home_icon_tint') ?? true;
   bool get useXenonTheme => _sharedPreferences.getBool('arc_xenon_theme') ?? false;
 
