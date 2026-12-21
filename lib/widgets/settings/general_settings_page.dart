@@ -18,15 +18,12 @@
 
 import 'package:arclauncher/widgets/settings/settings_theme.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:arclauncher/l10n/app_localizations.dart';
 import 'focusable_settings_tile.dart';
 import 'brightness_settings_page.dart';
 import 'date_time_format_page.dart';
 import 'back_button_action_page.dart';
 import 'wifi_usage_period_page.dart';
-import 'screensaver_clock_style_page.dart';
-import 'arc_display_page.dart';
 
 
 class GeneralSettingsPage extends StatelessWidget {
@@ -51,24 +48,6 @@ class GeneralSettingsPage extends StatelessWidget {
                   leading: const Icon(Icons.brightness_6),
                   title: Text(localizations.brightnessScheduler, style: Theme.of(context).textTheme.bodyMedium),
                   onPressed: () => Navigator.of(context).pushNamed(BrightnessSettingsPage.routeName),
-                ),
-                FocusableSettingsTile(
-                  showChevron: true,
-                  leading: const Icon(Icons.screenshot_monitor),
-                  title: const Text('Arc screensaver'),
-                  onPressed: () => Navigator.of(context).pushNamed(ArcDisplayPage.saverRoute),
-                ),
-                FocusableSettingsTile(
-                  showChevron: true,
-                  leading: const Icon(Icons.settings_outlined),
-                  title: Text(localizations.screensaverSettings, style: Theme.of(context).textTheme.bodyMedium),
-                  onPressed: () => _openScreensaverSettings(),
-                ),
-                FocusableSettingsTile(
-                  showChevron: true,
-                  leading: const Icon(Icons.watch_later_outlined),
-                  title: Text(localizations.screensaverClockStyle, style: Theme.of(context).textTheme.bodyMedium),
-                  onPressed: () => Navigator.of(context).pushNamed(ScreensaverClockStylePage.routeName),
                 ),
                 FocusableSettingsTile(
                   showChevron: true,
@@ -97,8 +76,4 @@ class GeneralSettingsPage extends StatelessWidget {
     );
   }
 
-  Future<void> _openScreensaverSettings() async {
-    const platform = MethodChannel('me.efesser.flauncher/method');
-    platform.invokeMethod('openScreensaverSettings');
-  }
 }

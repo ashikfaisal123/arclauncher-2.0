@@ -89,8 +89,12 @@ class _TvMediaPickerState extends State<TvMediaPicker>
   List<_MediaItem> _items = [];
   bool _loading = true;
   bool _permissionDenied = false;
+  bool _browsing = false;
   int _selectedIndex = 0;
   final ScrollController _scrollController = ScrollController();
+  static const _columns = 5;
+  static const _rowExtent = 160.0;
+  static const _rowGap = 12.0;
 
   bool get isImage => widget.mode == TvMediaPickerMode.image;
 
@@ -195,37 +199,39 @@ class _TvMediaPickerState extends State<TvMediaPicker>
 
   Future<void> _browseFiles() async {
     final localizations = AppLocalizations.of(context)!;
-    final hasExplorer = await _channel.checkForGetContentAvailability();
-    if (!hasExplorer) {
-      if (mounted) {
-        await showDialog(
-          context: context,
-          builder: (ctx) => AlertDialog(
-            content: Text(localizations.dialogTextNoFileExplorer),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.of(ctx).pop(),
-                child: Text(MaterialLocalizations.of(ctx).okButtonLabel),
-              ),
-            ],
-          ),
-        );
-      }
-      return;
+    if (_browsing) return;
+    _browsing = true;
+    try {
+      final uri = await _channel.pickWallpaperFile('image/*');
+      if (uri != null && mounted) Navigator.of(context).pop(TvMediaSelection(uri: uri));
+    } on PlatformException catch (error) {
+      if (!mounted) return;
+      await showDialog<void>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          content: Text(error.code == 'no_file_picker'
+              ? localizations.dialogTextNoFileExplorer
+              : error.message ?? 'Could not open Android Files.'),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: Text(MaterialLocalizations.of(ctx).okButtonLabel),
+            ),
+          ],
+        ),
+      );
+    } finally {
+      _browsing = false;
     }
-
-    final uri = await _channel.pickFileViaFileExplorer("image/*");
-    if (uri == null || !mounted) return;
-    Navigator.of(context).pop(TvMediaSelection(uri: uri));
   }
 
-  void _select() {
-    if (_hasBrowseTile && _selectedIndex == _items.length) {
+  void _select(int index) {
+    if (_hasBrowseTile && index == _items.length) {
       _browseFiles();
       return;
     }
-    if (_items.isEmpty) return;
-    final item = _items[_selectedIndex];
+    if (index < 0 || index >= _items.length) return;
+    final item = _items[index];
     Navigator.of(context).pop(TvMediaSelection(uri: item.uri, path: item.path));
   }
 
@@ -241,8 +247,8 @@ class _TvMediaPickerState extends State<TvMediaPicker>
   }
 
   void _ensureVisible(int index) {
-    const itemHeight = 172.0;
-    final offset = index * itemHeight;
+    if (!_scrollController.hasClients) return;
+    final offset = 24 + (index ~/ _columns) * (_rowExtent + _rowGap);
     final viewportHeight = _scrollController.position.viewportDimension;
     final currentScroll = _scrollController.offset;
 
@@ -252,9 +258,9 @@ class _TvMediaPickerState extends State<TvMediaPicker>
         duration: const Duration(milliseconds: 200),
         curve: Curves.easeOut,
       );
-    } else if (offset + itemHeight > currentScroll + viewportHeight) {
+    } else if (offset + _rowExtent > currentScroll + viewportHeight) {
       _scrollController.animateTo(
-        offset + itemHeight - viewportHeight,
+        offset + _rowExtent - viewportHeight,
         duration: const Duration(milliseconds: 200),
         curve: Curves.easeOut,
       );
@@ -272,15 +278,15 @@ class _TvMediaPickerState extends State<TvMediaPicker>
       _moveFocus(-1);
       return KeyEventResult.handled;
     } else if (event.logicalKey == LogicalKeyboardKey.arrowDown) {
-      _moveFocus(5);
+      _moveFocus(_columns);
       return KeyEventResult.handled;
     } else if (event.logicalKey == LogicalKeyboardKey.arrowUp) {
-      _moveFocus(-5);
+      _moveFocus(-_columns);
       return KeyEventResult.handled;
     } else if (event.logicalKey == LogicalKeyboardKey.select ||
         event.logicalKey == LogicalKeyboardKey.enter ||
         event.logicalKey == LogicalKeyboardKey.gameButtonA) {
-      _select();
+      if (event is KeyDownEvent && !_loading) _select(_selectedIndex);
       return KeyEventResult.handled;
     } else if (event.logicalKey == LogicalKeyboardKey.escape) {
       Navigator.of(context).pop();
@@ -397,6 +403,8 @@ class _TvMediaPickerState extends State<TvMediaPicker>
             icon: const Icon(Icons.settings),
             label: Text(localizations.grantPermission),
           ),
+          if (_hasBrowseTile)
+            TextButton(onPressed: _browseFiles, child: Text(localizations.browseFiles)),
         ],
       ),
     );
@@ -407,28 +415,28 @@ class _TvMediaPickerState extends State<TvMediaPicker>
       controller: _scrollController,
       padding: const EdgeInsets.all(24),
       gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: 5,
-        childAspectRatio: 16 / 9,
-        mainAxisSpacing: 12,
+        crossAxisCount: _columns,
+        mainAxisExtent: _rowExtent,
+        mainAxisSpacing: _rowGap,
         crossAxisSpacing: 12,
       ),
       itemCount: _tileCount,
       itemBuilder: (context, index) {
-        if (index == _items.length) {
-          final isSelected = index == _selectedIndex;
-          return _BrowseTile(
-            label: AppLocalizations.of(context)!.browseFiles,
-            isSelected: isSelected,
-            accentColor: Theme.of(context).colorScheme.primary,
-          );
-        }
-        final item = _items[index];
         final isSelected = index == _selectedIndex;
-        return _MediaTile(
-          item: item,
-          isSelected: isSelected,
-          isImage: isImage,
-          accentColor: Theme.of(context).colorScheme.primary,
+        final accent = Theme.of(context).colorScheme.primary;
+        return Semantics(
+          button: true,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () => _select(index),
+            child: index == _items.length
+                ? _BrowseTile(
+                    label: AppLocalizations.of(context)!.browseFiles,
+                    isSelected: isSelected,
+                    accentColor: accent,
+                  )
+                : _MediaTile(item: _items[index], isSelected: isSelected, isImage: isImage, accentColor: accent),
+          ),
         );
       },
     );

@@ -114,8 +114,7 @@ class ArcDisplayPage extends StatelessWidget {
         <Widget>[
           FocusableSettingsTile(
             autofocus: true,
-            title: const Text('Choose still wallpaper or animation'),
-            subtitle: const Text('Pictures, GIFs and animated WebP'),
+            title: const Text('Choose GIF or animated WebP'),
             onPressed: () => _chooseWallpaper(context, video: false),
           ),
           FocusableSettingsTile(
@@ -204,6 +203,12 @@ class ArcDisplayPage extends StatelessWidget {
             title: const Text('Widgets'),
             showChevron: true,
             onPressed: () => Navigator.of(context).pushNamed(saverWidgetsRoute),
+          ),
+          FocusableSettingsTile(
+            title: const Text('Android screensaver settings'),
+            showChevron: true,
+            onPressed: () => const MethodChannel('me.efesser.flauncher/method')
+                .invokeMethod<bool>('openScreensaverSettings'),
           ),
         ],
       ),

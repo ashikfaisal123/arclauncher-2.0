@@ -51,7 +51,7 @@ class InterfaceSettingsPage extends StatelessWidget {
                 FocusableSettingsTile(
                   leading: Icon(compactRows ? Icons.check_box : Icons.check_box_outline_blank),
                   title: const Text('Wallpaper-first app rows'),
-                  subtitle: const Text('Show up to three scrolling rows at the bottom'),
+                  subtitle: const Text('Show up to two scrolling rows at the bottom'),
                   onPressed: () => context.read<SettingsService>().setCompactHomeRows(!compactRows),
                 ),
                 FocusableSettingsTile(

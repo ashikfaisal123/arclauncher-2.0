@@ -35,6 +35,7 @@ import 'package:arclauncher/l10n/app_localizations.dart';
 
 import 'focusable_settings_tile.dart';
 import 'arc_display_page.dart';
+import 'wallpaper_panel_page.dart';
 
 class SettingsPanelPage extends StatelessWidget {
   static const String routeName = "settings_panel";
@@ -76,9 +77,9 @@ class SettingsPanelPage extends StatelessWidget {
                   title: const Text('Add Widget'),
                   onPressed: () => Navigator.of(context).pushNamed(HomeWidgetSettings.routeName),
                 ),
-                for (final (label, icon, route) in const [
+                for (final (label, icon, route) in [
                   ('Home icons', Icons.opacity, ArcDisplayPage.iconsRoute),
-                  ('Live wallpaper', Icons.animation, ArcDisplayPage.wallpaperRoute),
+                  (localizations.wallpaper, Icons.wallpaper_outlined, WallpaperPanelPage.routeName),
                   ('Screensaver', Icons.nightlight_outlined, ArcDisplayPage.saverRoute),
                 ])
                   FocusableSettingsTile(

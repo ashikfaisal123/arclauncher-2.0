@@ -18,6 +18,7 @@
 
 import 'dart:io';
 import 'package:arclauncher/widgets/settings/local_wallpaper_rotation_controls.dart';
+import 'package:arclauncher/widgets/settings/arc_display_page.dart';
 
 import 'package:arclauncher/providers/settings_service.dart';
 import 'package:arclauncher/providers/wallpaper_service.dart';
@@ -48,6 +49,33 @@ class WallpaperPanelPage extends StatelessWidget {
         Expanded(
           child: ListView(
             children: [
+              FocusableSettingsTile(
+                autofocus: true,
+                leading: const Icon(Icons.image_outlined),
+                title: Text(localizations.picture),
+                onPressed: () => _pickWallpaper(
+                  context, (service, media) => service.importLiveWallpaper(media.uri, video: false), false,
+                ),
+              ),
+              FocusableSettingsTile(
+                showChevron: true,
+                leading: const Icon(Icons.animation),
+                title: const Text('Live wallpaper'),
+                onPressed: () => Navigator.of(context).pushNamed(ArcDisplayPage.wallpaperRoute),
+              ),
+              FocusableSettingsTile(
+                showChevron: true,
+                leading: const Icon(Icons.gradient),
+                title: Text(localizations.gradient),
+                onPressed: () => Navigator.of(context).pushNamed(GradientPanelPage.routeName),
+              ),
+              FocusableSettingsTile(
+                showChevron: true,
+                leading: const Icon(Icons.burst_mode),
+                title: Text(localizations.wallpaperDynamicSources),
+                onPressed: () => Navigator.of(context).pushNamed(WallpaperSourcesPage.routeName),
+              ),
+              const SettingsSectionDivider(),
               const LocalWallpaperRotationControls(),
               Consumer<SettingsService>(
                 builder: (_, settings, __) => RoundedSwitchListTile(
@@ -56,6 +84,16 @@ class WallpaperPanelPage extends StatelessWidget {
                   value: settings.doubleClickWallpaper,
                   onChanged: settings.setDoubleClickWallpaper,
                 ),
+              ),
+              Consumer<SettingsService>(
+                builder: (_, settings, __) {
+                  return RoundedSwitchListTile(
+                    value: !settings.backgroundBlurDisabled,
+                    onChanged: (value) => settings.setBackgroundBlurDisabled(!value),
+                    title: Text(localizations.backgroundBlur),
+                    secondary: const Icon(Icons.blur_on),
+                  );
+                },
               ),
               Consumer<SettingsService>(
                 builder: (_, settings, __) {
@@ -113,36 +151,9 @@ class WallpaperPanelPage extends StatelessWidget {
                       ],
                     );
                   } else {
-                    return Column(
-                      children: [
-                        FocusableSettingsTile(
-                          autofocus: true,
-                          leading: Icon(Icons.gradient),
-                          title: Text(localizations.gradient, style: Theme.of(context).textTheme.bodyMedium),
-                          onPressed: () => Navigator.of(context).pushNamed(GradientPanelPage.routeName),
-                        ),
-                        FocusableSettingsTile(
-                          leading: Icon(Icons.insert_drive_file_outlined),
-                          title: Text(localizations.picture, style: Theme.of(context).textTheme.bodyMedium),
-                          onPressed: () =>
-                              _pickWallpaper(context, (s, media) => s.pickWallpaperFromUri(media.uri), false),
-                        ),
-                        FocusableSettingsTile(
-                          leading: Icon(Icons.videocam_outlined),
-                          title: Text(localizations.video, style: Theme.of(context).textTheme.bodyMedium),
-                          onPressed: () =>
-                              _pickWallpaper(context, (s, media) => s.pickVideoWallpaper(File(media.path!)), true),
-                        ),
-                      ],
-                    );
+                    return const SizedBox.shrink();
                   }
                 },
-              ),
-              FocusableSettingsTile(
-                showChevron: true,
-                leading: const Icon(Icons.burst_mode),
-                title: Text(localizations.wallpaperDynamicSources, style: Theme.of(context).textTheme.bodyMedium),
-                onPressed: () => Navigator.of(context).pushNamed(WallpaperSourcesPage.routeName),
               ),
             ],
           ),
@@ -156,9 +167,17 @@ class WallpaperPanelPage extends StatelessWidget {
     Future<void> Function(WallpaperService, TvMediaSelection) action,
     bool isVideo,
   ) async {
-    final media = await TvMediaPicker.show(context, mode: isVideo ? TvMediaPickerMode.video : TvMediaPickerMode.image);
-    if (media != null && context.mounted) {
-      await action(context.read<WallpaperService>(), media);
+    try {
+      final media = await TvMediaPicker.show(context, mode: isVideo ? TvMediaPickerMode.video : TvMediaPickerMode.image);
+      if (media != null && context.mounted) {
+        await action(context.read<WallpaperService>(), media);
+      }
+    } catch (_) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not open the selected wallpaper.')),
+        );
+      }
     }
   }
 }

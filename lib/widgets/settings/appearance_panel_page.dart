@@ -32,12 +32,6 @@ class AppearancePanelPage extends StatelessWidget {
                 secondary: const Icon(Icons.blur_circular),
               ),
               RoundedSwitchListTile(
-                value: !settingsService.backgroundBlurDisabled,
-                onChanged: (value) => settingsService.setBackgroundBlurDisabled(!value),
-                title: Text(localizations.backgroundBlur, style: Theme.of(context).textTheme.bodyMedium),
-                secondary: const Icon(Icons.blur_on),
-              ),
-              RoundedSwitchListTile(
                 value: settingsService.dockShadowEnabled,
                 onChanged: settingsService.setDockShadowEnabled,
                 title: Text(localizations.dockShadow, style: Theme.of(context).textTheme.bodyMedium),
