@@ -77,6 +77,7 @@ class _FLauncherState extends State<FLauncher> with WidgetsBindingObserver {
   Timer? _saverTimer;
   int _saverDelay = 0;
   bool _appActive = true;
+  bool _movingHomeWidget = false;
   (Duration, bool)? _lastShelfDown;
   (Duration, bool)? _lastAllAppsUp;
   Route<void>? _allAppsRoute;
@@ -89,6 +90,10 @@ class _FLauncherState extends State<FLauncher> with WidgetsBindingObserver {
   }
 
   bool _handleAppDirection(LogicalKeyboardKey key, Duration time, {required bool wheel}) {
+    if (_movingHomeWidget) {
+      _lastShelfDown = null;
+      return false;
+    }
     if (_allAppsRoute?.isCurrent == true &&
         key == LogicalKeyboardKey.arrowUp) {
       final previous = _lastAllAppsUp;
@@ -122,6 +127,7 @@ class _FLauncherState extends State<FLauncher> with WidgetsBindingObserver {
     _resetSaverTimer();
     if (event is! PointerScrollEvent || event.kind != PointerDeviceKind.mouse ||
         event.scrollDelta.dy.abs() <= event.scrollDelta.dx.abs() ||
+        _movingHomeWidget ||
         ModalRoute.isCurrentOf(context) != true ||
         !context.read<LauncherState>().launcherVisible) return;
     final down = event.scrollDelta.dy > 0;
@@ -393,6 +399,7 @@ class _FLauncherState extends State<FLauncher> with WidgetsBindingObserver {
                 ),
             child: Scaffold(
               backgroundColor: Colors.transparent,
+              extendBodyBehindAppBar: true,
               appBar: FocusAwareAppBar(key: _appBarKey, onRefresh: _closeRunningApps),
               // (initialized (data.$1), layoutVersion (data.$2), showAppNamesBelowIcons (data.$3))
               body: Selector2<AppsService, SettingsService, (bool, int, bool, bool)>(
@@ -440,18 +447,27 @@ class _FLauncherState extends State<FLauncher> with WidgetsBindingObserver {
     _setAppGridFocused(false);
   }
 
+  void _onWidgetPlacementChanged(bool moving) {
+    _movingHomeWidget = moving;
+    _lastShelfDown = null;
+  }
+
   Widget _compactHome(AppsService apps) => GestureDetector(
     excludeFromSemantics: true,
     behavior: HitTestBehavior.translucent,
     onTapUp: _onEmptyHomeClick,
-    child: LayoutBuilder(
+    child: HomeWidgetShelf(
+      minimumHeight: 0,
+      onFocused: _onHomeSectionFocused,
+      onPlacementChanged: _onWidgetPlacementChanged,
+      buildContent: (reservedHeight) => LayoutBuilder(
       builder: (context, bounds) => Column(
         children: [
           Expanded(
             child: SingleChildScrollView(
               child: Column(
                 children: [
-                  HomeWidgetShelf(onFocused: _onHomeSectionFocused, minimumHeight: 0),
+                  SizedBox(height: reservedHeight),
                   WatchNextRow(compact: true, onItemFocused: _onHomeSectionFocused),
                 ],
               ),
@@ -469,6 +485,7 @@ class _FLauncherState extends State<FLauncher> with WidgetsBindingObserver {
             ),
           ),
         ],
+      ),
       ),
     ),
   );
@@ -496,17 +513,17 @@ class _FLauncherState extends State<FLauncher> with WidgetsBindingObserver {
       excludeFromSemantics: true,
       behavior: HitTestBehavior.translucent,
       onTapUp: _onEmptyHomeClick,
-      child: CustomScrollView(
+      child: HomeWidgetShelf(
+        onFocused: _onHomeSectionFocused,
+        onPlacementChanged: _onWidgetPlacementChanged,
+        minimumHeight: favoriteApps.isNotEmpty || showWatchNextSection
+            ? max(0.0, MediaQuery.of(context).size.height - kToolbarHeight -
+                (reserveWatchNextSpace ? watchNextSpace : 185))
+            : 0,
+        buildContent: (reservedHeight) => CustomScrollView(
         controller: _scrollController,
         slivers: [
-          SliverToBoxAdapter(child: HomeWidgetShelf(
-            onFocused: _onHomeSectionFocused,
-            minimumHeight: favoriteApps.isNotEmpty || showWatchNextSection
-                ? max(0.0, MediaQuery.of(context).size.height -
-                    MediaQuery.of(context).padding.top - kToolbarHeight -
-                    (reserveWatchNextSpace ? watchNextSpace : 185))
-                : 0,
-          )),
+          SliverToBoxAdapter(child: SizedBox(height: reservedHeight)),
           if (favoriteApps.isNotEmpty || showWatchNextSection) ...[
             if (showWatchNextSection)
               SliverToBoxAdapter(
@@ -543,6 +560,7 @@ class _FLauncherState extends State<FLauncher> with WidgetsBindingObserver {
           ),
           SliverToBoxAdapter(child: SizedBox(height: _bottomScrollPadding(context, hasDock: favoriteApps.isNotEmpty))),
         ],
+        ),
       ),
     );
   }

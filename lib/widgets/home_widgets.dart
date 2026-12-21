@@ -1702,10 +1702,14 @@ class _HistoryLine extends CustomPainter {
 class HomeWidgetShelf extends StatefulWidget {
   final double minimumHeight;
   final VoidCallback onFocused;
+  final ValueChanged<bool> onPlacementChanged;
+  final Widget Function(double reservedHeight) buildContent;
   const HomeWidgetShelf({
     super.key,
     required this.minimumHeight,
     required this.onFocused,
+    required this.onPlacementChanged,
+    required this.buildContent,
   });
 
   @override
@@ -1746,7 +1750,7 @@ class _CardSlot {
 class _WidgetPlacement {
   final SharedPreferences prefs;
   final String id;
-  final Size travel;
+  Size travel;
   Offset position;
   bool confirmPressed = false;
   _WidgetPlacement(this.prefs, this.id, this.travel, this.position);
@@ -1762,17 +1766,27 @@ class _WidgetPlacement {
     );
   }
 
+  void fit(Size available) {
+    if (available == travel) return;
+    position = Offset(
+      position.dx.clamp(0.0, available.width),
+      position.dy.clamp(0.0, available.height),
+    );
+    travel = available;
+  }
+
   Future<bool> save() => prefs.setStringList('arc_widget_xy_$id', [
     (travel.width == 0 ? 0 : position.dx / travel.width).toString(),
     (travel.height == 0 ? 0 : position.dy / travel.height).toString(),
+    'screen',
   ]);
 }
 
 class _PlacementGrid extends CustomPainter {
-  const _PlacementGrid(this.x, this.travel);
+  const _PlacementGrid(this.position, this.travel);
 
-  final double x;
-  final double travel;
+  final Offset position;
+  final Size travel;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -1787,42 +1801,76 @@ class _PlacementGrid extends CustomPainter {
     }
     for (var i = 0; i < 3; i++) {
       final column = 1 + (size.width - 2) * i / 2;
-      final aligned = (x - travel * i / 2).abs() < .5;
+      final aligned = (position.dx - travel.width * i / 2).abs() < .5;
       final guide = Paint()
         ..color = aligned ? const Color(0xFF69F0AE) : Colors.white54
         ..strokeWidth = aligned ? 3 : 1;
       canvas.drawLine(Offset(column, 0), Offset(column, size.height), guide);
+      final row = 1 + (size.height - 2) * i / 2;
+      final verticallyAligned = (position.dy - travel.height * i / 2).abs() < .5;
+      final horizontalGuide = Paint()
+        ..color = verticallyAligned ? const Color(0xFF69F0AE) : Colors.white54
+        ..strokeWidth = verticallyAligned ? 3 : 1;
+      canvas.drawLine(Offset(0, row), Offset(size.width, row), horizontalGuide);
     }
   }
 
   @override
   bool shouldRepaint(_PlacementGrid oldDelegate) =>
-      oldDelegate.x != x || oldDelegate.travel != travel;
+      oldDelegate.position != position || oldDelegate.travel != travel;
 }
 
 Offset _placedOffset(
   SharedPreferences prefs,
   String id,
   Size travel,
+  Size legacyTravel,
+  Offset legacyOrigin,
   Offset fallback,
 ) {
   final value = prefs.getStringList('arc_widget_xy_$id');
-  if (value == null || value.length != 2) return fallback;
+  if (value == null || value.length < 2) {
+    return Offset(fallback.dx.clamp(0.0, travel.width), fallback.dy.clamp(0.0, travel.height));
+  }
   final x = double.tryParse(value[0]);
   final y = double.tryParse(value[1]);
   if (x == null || y == null || !x.isFinite || !y.isFinite) return fallback;
-  return Offset(x.clamp(0, 1) * travel.width, y.clamp(0, 1) * travel.height);
+  final isFullScreen = value.length == 3 && value[2] == 'screen';
+  final area = isFullScreen ? travel : legacyTravel;
+  final origin = isFullScreen ? Offset.zero : legacyOrigin;
+  return Offset(
+    (origin.dx + x.clamp(0, 1) * area.width).clamp(0.0, travel.width),
+    (origin.dy + y.clamp(0, 1) * area.height).clamp(0.0, travel.height),
+  );
 }
 
 class _HomeWidgetShelfState extends State<HomeWidgetShelf> {
   final _prefs = SharedPreferences.getInstance();
   _WidgetPlacement? _placement;
 
+  @override
+  void dispose() {
+    if (_placement != null) widget.onPlacementChanged(false);
+    super.dispose();
+  }
+
+  void _setPlacement(_WidgetPlacement? placement) {
+    setState(() => _placement = placement);
+    widget.onPlacementChanged(placement != null);
+  }
+
+  Widget _underlay(double topInset, double height) => Padding(
+    padding: EdgeInsets.only(top: topInset),
+    child: widget.buildContent(height),
+  );
+
   Widget _positionedCard(
     SharedPreferences prefs,
     _CardSlot card,
     double width,
     double height,
+    double legacyHeight,
+    Offset legacyOrigin,
     Offset fallback,
   ) {
     final id = card.id;
@@ -1831,9 +1879,14 @@ class _HomeWidgetShelfState extends State<HomeWidgetShelf> {
       math.max(0, height - card.size.height),
     );
     final moving = _placement?.id == id;
+    if (moving) _placement!.fit(travel);
     final location = moving
         ? _placement!.position
-        : _placedOffset(prefs, id, travel, fallback);
+        : _placedOffset(
+            prefs, id, travel,
+            Size(math.max(0, width - 48 - card.size.width), math.max(0, legacyHeight - card.size.height)),
+            legacyOrigin, fallback,
+          );
     return Positioned(
       key: ValueKey(id),
       left: location.dx,
@@ -1848,8 +1901,8 @@ class _HomeWidgetShelfState extends State<HomeWidgetShelf> {
         city: prefs.getString(_cityKey) ?? '',
         photos: prefs.getStringList(_photoKey) ?? [],
         moving: moving,
-        onStartMove: () => setState(
-          () => _placement = _WidgetPlacement(prefs, id, travel, location),
+        onStartMove: () => _setPlacement(
+          _WidgetPlacement(prefs, id, travel, location),
         ),
         onMoveKey: _handleMoveKey,
       ),
@@ -1869,7 +1922,7 @@ class _HomeWidgetShelfState extends State<HomeWidgetShelf> {
     if (event is KeyUpEvent) {
       if (confirm && placement.confirmPressed) {
         unawaited(_saveWidget(placement.save()));
-        setState(() => _placement = null);
+        _setPlacement(null);
       }
       return KeyEventResult.handled;
     }
@@ -1884,7 +1937,7 @@ class _HomeWidgetShelfState extends State<HomeWidgetShelf> {
         setState(() => placement.step(0, 16));
       case LogicalKeyboardKey.escape:
       case LogicalKeyboardKey.goBack:
-        setState(() => _placement = null);
+        _setPlacement(null);
     }
     return KeyEventResult.handled;
   }
@@ -1894,14 +1947,15 @@ class _HomeWidgetShelfState extends State<HomeWidgetShelf> {
     future: _prefs,
     builder: (context, snapshot) {
       final prefs = snapshot.data;
-      if (prefs == null) return SizedBox(height: widget.minimumHeight);
+      final topInset = MediaQuery.paddingOf(context).top;
+      if (prefs == null) return _underlay(topInset, widget.minimumHeight);
       return ListenableBuilder(
         listenable: _homeWidgets,
         builder: (context, _) {
           final enabled = (prefs.getStringList(_enabledKey) ?? [])
               .where((id) => _catalog.containsKey(id) || _isInstalledWidget(id))
               .toList();
-          if (enabled.isEmpty) return SizedBox(height: widget.minimumHeight);
+          if (enabled.isEmpty) return _underlay(topInset, widget.minimumHeight);
           return LayoutBuilder(
             builder: (context, constraints) {
               final columns = constraints.maxWidth >= 780
@@ -1909,7 +1963,7 @@ class _HomeWidgetShelfState extends State<HomeWidgetShelf> {
                   : constraints.maxWidth >= 480
                   ? 2
                   : 1;
-              final available = constraints.maxWidth - 48;
+              final available = math.max(0.0, constraints.maxWidth - 48);
               final width = (available - (columns - 1) * 12) / columns;
               final cards = <_CardSlot>[
                 for (final id in enabled)
@@ -1937,7 +1991,7 @@ class _HomeWidgetShelfState extends State<HomeWidgetShelf> {
                             'Large' => math.min(available, width * 1.65),
                             _ => width,
                           },
-                      _customWidgetHeight(prefs, id) ??
+                      math.min(constraints.maxHeight, _customWidgetHeight(prefs, id) ??
                           (_isInstalledWidget(id)
                               ? math
                                     .max(
@@ -1950,7 +2004,7 @@ class _HomeWidgetShelfState extends State<HomeWidgetShelf> {
                                     )
                                     .toDouble()
                               : null) ??
-                          _defaultWidgetHeight(prefs, id),
+                          _defaultWidgetHeight(prefs, id)),
                     ),
                   ),
               ];
@@ -1967,6 +2021,7 @@ class _HomeWidgetShelfState extends State<HomeWidgetShelf> {
                 occupied += card.size.width;
               }
               final defaults = <String, Offset>{};
+              final origin = Offset(24, topInset + 6);
               double top = 0;
               final alignment = _option(prefs, 'shelf', 'alignment', 'Left');
               for (final row in rows) {
@@ -1979,7 +2034,7 @@ class _HomeWidgetShelfState extends State<HomeWidgetShelf> {
                   _ => 0,
                 };
                 for (final card in row) {
-                  defaults[card.id] = Offset(left, top);
+                  defaults[card.id] = origin + Offset(left, top);
                   left += card.size.width + 12;
                 }
                 top +=
@@ -1989,7 +2044,7 @@ class _HomeWidgetShelfState extends State<HomeWidgetShelf> {
                     ) +
                     12;
               }
-              final height = math.max(top - 12, widget.minimumHeight - 18);
+              final legacyHeight = math.max(top - 12, widget.minimumHeight - 18);
               final selected = _placement?.id;
               final paintOrder = [
                 ...cards.where((card) => card.id != selected),
@@ -1999,29 +2054,27 @@ class _HomeWidgetShelfState extends State<HomeWidgetShelf> {
                 canPop: selected == null,
                 onPopInvokedWithResult: (didPop, _) {
                   if (!didPop && selected != null)
-                    setState(() => _placement = null);
+                    _setPlacement(null);
                 },
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(24, 6, 24, 12),
-                  child: SizedBox(
-                    width: available,
-                    height: height,
-                    child: Stack(
-                      clipBehavior: Clip.none,
+                child: Stack(
+                      fit: StackFit.expand,
                       children: [
+                        _underlay(topInset, legacyHeight + 18),
                         for (final card in paintOrder)
                           _positionedCard(
                             prefs,
                             card,
-                            available,
-                            height,
+                            constraints.maxWidth,
+                            constraints.maxHeight,
+                            legacyHeight,
+                            origin,
                             defaults[card.id]!,
                           ),
                         if (_placement case final placement?)
                           Positioned.fill(
                             child: IgnorePointer(
                               child: CustomPaint(
-                                painter: _PlacementGrid(placement.position.dx, placement.travel.width),
+                                painter: _PlacementGrid(placement.position, placement.travel),
                               ),
                             ),
                           ),
@@ -2051,8 +2104,6 @@ class _HomeWidgetShelfState extends State<HomeWidgetShelf> {
                             ),
                           ),
                       ],
-                    ),
-                  ),
                 ),
               );
             },
