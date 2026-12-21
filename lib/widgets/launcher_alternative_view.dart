@@ -22,7 +22,9 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 class AlternativeLauncherView extends StatelessWidget {
-  const AlternativeLauncherView({super.key});
+  const AlternativeLauncherView({super.key, this.compact = false});
+
+  final bool compact;
 
   @override
   Widget build(BuildContext context) => Selector<SettingsService, (String, String, String)>(
@@ -30,6 +32,7 @@ class AlternativeLauncherView extends StatelessWidget {
     builder: (context, formats, _) {
       final (timeFormat, dateFormat, clockStyle) = formats;
       return Column(
+        mainAxisSize: compact ? MainAxisSize.min : MainAxisSize.max,
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
           _buildClock(context, timeFormat, clockStyle),

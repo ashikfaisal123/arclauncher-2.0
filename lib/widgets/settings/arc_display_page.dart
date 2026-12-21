@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 
 import '../../flauncher_channel.dart';
 import '../../models/home_icon_style.dart';
+import '../../models/screensaver_widget_style.dart';
 import '../../providers/settings_service.dart';
 import '../../providers/wallpaper_service.dart';
 import '../arc_screensaver.dart';
@@ -21,6 +22,7 @@ class ArcDisplayPage extends StatelessWidget {
   static const iconsRoute = 'arc_home_icons';
   static const wallpaperRoute = 'arc_live_wallpaper';
   static const saverRoute = 'arc_screensaver';
+  static const saverWidgetsRoute = 'arc_screensaver_widgets';
   final String section;
 
   const ArcDisplayPage(this.section, {super.key});
@@ -28,6 +30,7 @@ class ArcDisplayPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final settings = context.watch<SettingsService>();
+    final kind = SaverWidgetKind.values.where((kind) => _widgetRoute(kind) == section).firstOrNull;
     final (title, tiles) = switch (section) {
       iconsRoute => (
         'Home icons',
@@ -128,6 +131,19 @@ class ArcDisplayPage extends StatelessWidget {
           ..._videoFolderTiles(context, settings, saver: false),
         ],
       ),
+      saverWidgetsRoute => (
+        'Screensaver widgets',
+        <Widget>[
+          for (final kind in SaverWidgetKind.values)
+            FocusableSettingsTile(
+              title: Text(kind.label),
+              subtitle: Text(settings.saverWidgetEnabled(kind) ? 'On' : 'Off'),
+              showChevron: true,
+              onPressed: () => Navigator.of(context).pushNamed(_widgetRoute(kind)),
+            ),
+        ],
+      ),
+      _ when kind != null => (kind.label, _saverWidgetTiles(context, settings, kind)),
       _ => (
         'Screensaver',
         <Widget>[
@@ -184,42 +200,10 @@ class ArcDisplayPage extends StatelessWidget {
             settings.setArcSaverDim,
             label: (value) => '$value%',
           ),
-          _toggle(
-            'Clock and date',
-            settings.arcSaverClock,
-            settings.setArcSaverClock,
-          ),
           FocusableSettingsTile(
-            title: const Text('Clock style'),
+            title: const Text('Widgets'),
             showChevron: true,
-            onPressed: () => Navigator.of(
-              context,
-            ).pushNamed(ScreensaverClockStylePage.routeName),
-          ),
-          _toggle(
-            'Show weather',
-            settings.arcSaverWeather,
-            settings.setArcSaverWeather,
-          ),
-          if (settings.arcSaverWeather) ...[
-            _choice(
-              'Weather layout',
-              settings.arcSaverHourlyWeather,
-              [false, true],
-              settings.setArcSaverHourlyWeather,
-              label: (hourly) =>
-                  hourly ? 'Hourly forecast' : 'Current conditions',
-            ),
-            _toggle(
-              'Weather animation',
-              settings.arcSaverWeatherAnimation,
-              settings.setArcSaverWeatherAnimation,
-            ),
-          ],
-          FocusableSettingsTile(
-            title: const Text('Weather location'),
-            showChevron: true,
-            onPressed: () => chooseScreensaverWeatherLocation(context),
+            onPressed: () => Navigator.of(context).pushNamed(saverWidgetsRoute),
           ),
         ],
       ),
@@ -236,6 +220,67 @@ class ArcDisplayPage extends StatelessWidget {
         ),
       ],
     );
+  }
+
+  static String _widgetRoute(SaverWidgetKind kind) => '${saverWidgetsRoute}_${kind.name}';
+
+  static bool isSaverWidgetRoute(String? route) =>
+      SaverWidgetKind.values.any((kind) => _widgetRoute(kind) == route);
+
+  List<Widget> _saverWidgetTiles(
+    BuildContext context, SettingsService settings, SaverWidgetKind kind
+  ) {
+    final layouts = switch (kind) {
+      SaverWidgetKind.weather => ['Current conditions', 'Hourly forecast', 'Five-day forecast'],
+      SaverWidgetKind.photos => ['Crop to fill', 'Fit entire photo'],
+      SaverWidgetKind.system => ['Overview', 'Memory and storage', 'Network'],
+      SaverWidgetKind.clock => const <String>[],
+    };
+    return [
+      _toggle('Show ${kind.label.toLowerCase()}', settings.saverWidgetEnabled(kind),
+          (value) => settings.setSaverWidgetEnabled(kind, value)),
+      if (layouts.isNotEmpty)
+        _choice('Layout', settings.saverWidgetLayout(kind), layouts,
+            (value) => settings.setSaverWidgetLayout(kind, value)),
+      _choice('Size', settings.saverWidgetSize(kind), [60, 75, 90, 100, 115, 130, 150, 175],
+          (value) => settings.setSaverWidgetSize(kind, value),
+          label: (value) => '$value%', adjustable: true),
+      _choice('Position', settings.saverWidgetPosition(kind), SaverWidgetPosition.values,
+          (value) => settings.setSaverWidgetPosition(kind, value), label: (value) => value.label),
+      _choice('Background color', settings.saverWidgetColor(kind), SaverWidgetColor.values,
+          (value) => settings.setSaverWidgetColor(kind, value), label: (value) => value.label),
+      _choice('Background opacity', settings.saverWidgetOpacity(kind), [0, 15, 25, 35, 45, 60, 75, 90, 100],
+          (value) => settings.setSaverWidgetOpacity(kind, value),
+          label: (value) => value == 0 ? 'Transparent' : '$value%', adjustable: true),
+      _toggle('Show border', settings.saverWidgetBorder(kind),
+          (value) => settings.setSaverWidgetBorder(kind, value)),
+      if (kind == SaverWidgetKind.weather) ...[
+        _toggle('Animate weather icons', settings.arcSaverWeatherAnimation, settings.setArcSaverWeatherAnimation),
+        FocusableSettingsTile(
+          title: const Text('Weather location'),
+          showChevron: true,
+          onPressed: () => chooseScreensaverWeatherLocation(context),
+        ),
+      ],
+      if (kind == SaverWidgetKind.clock)
+        FocusableSettingsTile(
+          title: const Text('Clock style'),
+          showChevron: true,
+          onPressed: () => Navigator.of(context).pushNamed(ScreensaverClockStylePage.routeName),
+        ),
+      if (kind == SaverWidgetKind.photos) ...[
+        FocusableSettingsTile(
+          title: const Text('Manage slideshow photos'),
+          onPressed: () => manageScreensaverPhotos(context),
+        ),
+        _choice('Photo interval', settings.saverPhotoWidgetSeconds, [5, 10, 15, 30, 60, 120],
+            settings.setSaverPhotoWidgetSeconds, label: (value) => '$value seconds', adjustable: true),
+      ],
+      FocusableSettingsTile(
+        title: const Text('Preview screensaver'),
+        onPressed: () => ArcScreensaver.show(context),
+      ),
+    ];
   }
 
   Widget _iconPreview(BuildContext context, SettingsService settings) {

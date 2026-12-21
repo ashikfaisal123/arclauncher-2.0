@@ -614,13 +614,15 @@ Future<List<String>> screensaverPhotoPaths() async =>
 
 class ScreensaverWeather extends StatefulWidget {
   const ScreensaverWeather({
-    required this.hourly,
+    required this.layout,
     required this.animate,
+    required this.decoration,
     super.key,
   });
 
-  final bool hourly;
+  final String layout;
   final bool animate;
+  final BoxDecoration decoration;
 
   @override
   State<ScreensaverWeather> createState() => _ScreensaverWeatherState();
@@ -646,7 +648,7 @@ class _ScreensaverWeatherState extends State<ScreensaverWeather> {
   @override
   void didUpdateWidget(ScreensaverWeather oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.hourly != oldWidget.hourly) unawaited(_refresh());
+    if (widget.layout != oldWidget.layout) unawaited(_refresh());
   }
 
   @override
@@ -692,7 +694,8 @@ class _ScreensaverWeatherState extends State<ScreensaverWeather> {
 
   Future<void> _refresh() async {
     final request = ++_request;
-    final hourly = widget.hourly;
+    final hourly = widget.layout == 'Hourly forecast';
+    final daily = widget.layout == 'Five-day forecast';
     try {
       final prefs = await SharedPreferences.getInstance();
       if (!mounted || request != _request) return;
@@ -716,7 +719,8 @@ class _ScreensaverWeatherState extends State<ScreensaverWeather> {
           'longitude': '${place['longitude']}',
           'current': 'temperature_2m,apparent_temperature,weather_code,is_day',
           if (hourly) 'hourly': 'temperature_2m,weather_code,is_day',
-          if (hourly) 'forecast_days': '2',
+          if (daily) 'daily': 'temperature_2m_max,temperature_2m_min,weather_code',
+          if (hourly || daily) 'forecast_days': daily ? '5' : '2',
           'timezone': 'auto',
           'temperature_unit': units == 'Fahrenheit' ? 'fahrenheit' : 'celsius',
         }),
@@ -735,10 +739,7 @@ class _ScreensaverWeatherState extends State<ScreensaverWeather> {
     if (forecast == null) return const SizedBox.shrink();
 
     return DecoratedBox(
-      decoration: BoxDecoration(
-        color: Colors.black.withValues(alpha: 0.35),
-        borderRadius: BorderRadius.circular(16),
-      ),
+      decoration: widget.decoration,
       child: Padding(
         padding: const EdgeInsets.fromLTRB(14, 8, 14, 12),
         child: _ForecastCard(
@@ -746,7 +747,11 @@ class _ScreensaverWeatherState extends State<ScreensaverWeather> {
           place: _place,
           units: _units,
           animate: widget.animate,
-          style: widget.hourly ? 'Hourly' : 'Conditions',
+          style: switch (widget.layout) {
+            'Hourly forecast' => 'Hourly',
+            'Five-day forecast' => 'Five days',
+            _ => 'Conditions',
+          },
           accent: const Color(0xFFE6F3FF),
         ),
       ),

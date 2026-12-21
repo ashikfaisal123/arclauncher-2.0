@@ -110,7 +110,10 @@ class _SettingsPanelState extends State<SettingsPanel> {
                     case ArcDisplayPage.iconsRoute:
                     case ArcDisplayPage.wallpaperRoute:
                     case ArcDisplayPage.saverRoute:
+                    case ArcDisplayPage.saverWidgetsRoute:
                       return _FastPageRoute(builder: (_) => ArcDisplayPage(settings.name!));
+                    case final String route when ArcDisplayPage.isSaverWidgetRoute(route):
+                      return _FastPageRoute(builder: (_) => ArcDisplayPage(route));
                     case WallpaperHourPage.routeName:
                       return _FastPageRoute(
                         builder: (_) => WallpaperHourPage(section: settings.arguments as WallpaperDayNight),

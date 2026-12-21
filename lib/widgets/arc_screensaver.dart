@@ -7,12 +7,14 @@ import 'package:path_provider/path_provider.dart';
 import 'package:provider/provider.dart';
 
 import '../flauncher_channel.dart';
+import '../models/screensaver_widget_style.dart';
 import '../providers/settings_service.dart';
 import '../providers/uhd_paper_screensaver.dart';
 import '../providers/video_folder_rotation.dart';
 import '../providers/wallpaper_service.dart';
 import 'home_widgets.dart';
 import 'launcher_alternative_view.dart';
+import 'screensaver_system_monitor.dart';
 import 'tv_media_picker.dart';
 import 'wallpaper_video_background.dart';
 
@@ -104,25 +106,64 @@ class ArcScreensaver extends StatelessWidget {
                   alpha: settings.arcSaverDim / 100,
                 ),
               ),
-              if (settings.arcSaverClock)
-                const Center(child: AlternativeLauncherView()),
-              if (settings.arcSaverWeather)
-                Positioned(
-                  bottom: 36,
-                  left: 32,
-                  right: 32,
-                  child: Align(
-                    alignment: Alignment.bottomRight,
-                    child: SizedBox(
-                      width: settings.arcSaverHourlyWeather ? 460 : 345,
-                      child: ScreensaverWeather(
-                        hourly: settings.arcSaverHourlyWeather,
-                        animate: settings.arcSaverWeatherAnimation,
-                      ),
-                    ),
-                  ),
-                ),
+              for (final kind in SaverWidgetKind.values)
+                if (settings.saverWidgetEnabled(kind))
+                  _widget(context, settings, kind),
             ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _widget(BuildContext context, SettingsService settings, SaverWidgetKind kind) {
+    final layout = settings.saverWidgetLayout(kind);
+    final width = switch (kind) {
+      SaverWidgetKind.weather => layout == 'Current conditions' ? 345.0 : 460.0,
+      SaverWidgetKind.clock => 550.0,
+      SaverWidgetKind.photos => 300.0,
+      SaverWidgetKind.system => 320.0,
+    };
+    final color = settings.saverWidgetColor(kind).color ??
+        HSLColor.fromColor(context.watch<WallpaperService>().widgetAccent ?? const Color(0xFF354060))
+            .withLightness(.18).toColor();
+    final decoration = BoxDecoration(
+      color: color.withValues(alpha: settings.saverWidgetOpacity(kind) / 100),
+      borderRadius: BorderRadius.circular(16),
+      border: settings.saverWidgetBorder(kind) ? Border.all(color: Colors.white38) : null,
+    );
+    final Widget contents = switch (kind) {
+      SaverWidgetKind.weather => ScreensaverWeather(
+        layout: layout, animate: settings.arcSaverWeatherAnimation, decoration: decoration,
+      ),
+      SaverWidgetKind.clock => const AlternativeLauncherView(compact: true),
+      SaverWidgetKind.photos => SizedBox(
+        height: width * 9 / 16,
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(14),
+          child: _SaverSlideshow(
+            key: ValueKey(settings.saverPhotoWidgetSeconds),
+            seconds: settings.saverPhotoWidgetSeconds,
+            fit: layout == 'Fit entire photo' ? BoxFit.contain : BoxFit.cover,
+          ),
+        ),
+      ),
+      SaverWidgetKind.system => ScreensaverSystemMonitor(layout: layout),
+    };
+    final card = kind == SaverWidgetKind.weather ? contents : DecoratedBox(
+      decoration: decoration,
+      child: Padding(padding: const EdgeInsets.all(12), child: contents),
+    );
+    return Align(
+      key: ValueKey(kind),
+      alignment: settings.saverWidgetPosition(kind).alignment,
+      child: Padding(
+        padding: const EdgeInsets.all(32),
+        child: SizedBox(
+          width: width * settings.saverWidgetSize(kind) / 100,
+          child: FittedBox(
+            fit: BoxFit.fitWidth,
+            child: SizedBox(width: width, child: card),
           ),
         ),
       ),
@@ -276,9 +317,10 @@ class _UhdPaperBackgroundState extends State<_UhdPaperBackground> {
 }
 
 class _SaverSlideshow extends StatefulWidget {
-  const _SaverSlideshow({super.key, required this.seconds});
+  const _SaverSlideshow({super.key, required this.seconds, this.fit = BoxFit.cover});
 
   final int seconds;
+  final BoxFit fit;
 
   @override
   State<_SaverSlideshow> createState() => _SaverSlideshowState();
@@ -316,7 +358,7 @@ class _SaverSlideshowState extends State<_SaverSlideshow> {
           key: ValueKey(path),
           child: Image.file(
             File(path),
-            fit: BoxFit.cover,
+            fit: widget.fit,
             errorBuilder: (_, _, _) => const SizedBox.expand(),
           ),
         ),

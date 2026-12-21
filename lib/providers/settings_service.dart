@@ -26,6 +26,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/home_icon_style.dart';
+import '../models/screensaver_widget_style.dart';
 
 const _appHighlightAnimationEnabledKey = "app_highlight_animation_enabled";
 const _appKeyClickEnabledKey = "app_key_click_enabled";
@@ -317,6 +318,70 @@ class SettingsService extends ChangeNotifier {
       _sharedPreferences.getBool('arc_saver_hourly_weather') ?? false;
   bool get arcSaverWeatherAnimation =>
       _sharedPreferences.getBool('arc_saver_weather_animation') ?? true;
+
+  String _saverWidgetKey(SaverWidgetKind kind, String property) =>
+      'arc_saver_widget_${kind.name}_$property';
+
+  bool saverWidgetEnabled(SaverWidgetKind kind) => switch (kind) {
+    SaverWidgetKind.weather => arcSaverWeather,
+    SaverWidgetKind.clock => arcSaverClock,
+    _ => _sharedPreferences.getBool(_saverWidgetKey(kind, 'enabled')) ?? false,
+  };
+
+  Future<void> setSaverWidgetEnabled(SaverWidgetKind kind, bool enabled) => switch (kind) {
+    SaverWidgetKind.weather => setArcSaverWeather(enabled),
+    SaverWidgetKind.clock => setArcSaverClock(enabled),
+    _ => _setDisplayBool(_saverWidgetKey(kind, 'enabled'), enabled),
+  };
+
+  SaverWidgetPosition saverWidgetPosition(SaverWidgetKind kind) =>
+      SaverWidgetPosition.values.asNameMap()[
+        _sharedPreferences.getString(_saverWidgetKey(kind, 'position'))
+      ] ?? kind.position;
+
+  SaverWidgetColor saverWidgetColor(SaverWidgetKind kind) =>
+      SaverWidgetColor.values.asNameMap()[
+        _sharedPreferences.getString(_saverWidgetKey(kind, 'color'))
+      ] ?? SaverWidgetColor.charcoal;
+
+  int saverWidgetSize(SaverWidgetKind kind) =>
+      _sharedPreferences.getInt(_saverWidgetKey(kind, 'size')) ?? 100;
+
+  int saverWidgetOpacity(SaverWidgetKind kind) =>
+      _sharedPreferences.getInt(_saverWidgetKey(kind, 'opacity')) ?? kind.opacity;
+
+  bool saverWidgetBorder(SaverWidgetKind kind) =>
+      _sharedPreferences.getBool(_saverWidgetKey(kind, 'border')) ?? false;
+
+  Future<void> setSaverWidgetPosition(SaverWidgetKind kind, SaverWidgetPosition value) =>
+      _setSaverWidgetString(kind, 'position', value.name);
+  Future<void> setSaverWidgetColor(SaverWidgetKind kind, SaverWidgetColor value) =>
+      _setSaverWidgetString(kind, 'color', value.name);
+  Future<void> setSaverWidgetSize(SaverWidgetKind kind, int value) =>
+      _setDisplayInt(_saverWidgetKey(kind, 'size'), value);
+  Future<void> setSaverWidgetOpacity(SaverWidgetKind kind, int value) =>
+      _setDisplayInt(_saverWidgetKey(kind, 'opacity'), value);
+  Future<void> setSaverWidgetBorder(SaverWidgetKind kind, bool value) =>
+      _setDisplayBool(_saverWidgetKey(kind, 'border'), value);
+
+  String saverWidgetLayout(SaverWidgetKind kind) =>
+      _sharedPreferences.getString(_saverWidgetKey(kind, 'layout')) ??
+      (kind == SaverWidgetKind.weather
+          ? (arcSaverHourlyWeather ? 'Hourly forecast' : 'Current conditions')
+          : kind == SaverWidgetKind.photos ? 'Crop to fill' : 'Overview');
+
+  Future<void> setSaverWidgetLayout(SaverWidgetKind kind, String value) =>
+      _setSaverWidgetString(kind, 'layout', value);
+
+  int get saverPhotoWidgetSeconds =>
+      _sharedPreferences.getInt('arc_saver_photo_widget_seconds') ?? 15;
+  Future<void> setSaverPhotoWidgetSeconds(int value) =>
+      _setDisplayInt('arc_saver_photo_widget_seconds', value);
+
+  Future<void> _setSaverWidgetString(SaverWidgetKind kind, String property, String value) async {
+    await _sharedPreferences.setString(_saverWidgetKey(kind, property), value);
+    notifyListeners();
+  }
 
   Future<void> setHomeIconOpacity(int value) => _setDisplayInt('home_icon_opacity', value);
   Future<void> setArcSaverDelay(int value) => _setDisplayInt('arc_saver_delay', value);
