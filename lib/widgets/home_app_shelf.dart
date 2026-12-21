@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
+import '../actions.dart';
 import '../models/app.dart';
 import '../models/category.dart';
 import '../providers/app_folders.dart';
@@ -84,86 +85,102 @@ class _HomeAppShelfState extends State<HomeAppShelf> {
           });
         }
       }
-      return Stack(
-        alignment: Alignment.bottomCenter,
-        children: [
-          Padding(
-            padding: EdgeInsets.only(bottom: bottomInset),
-            child: SizedBox(
-              height: extent * visibleRows,
-              child: ListView.builder(
-                controller: _vertical,
-                padding: EdgeInsets.zero,
-                itemExtent: extent,
-                itemCount: _expanded ? rows.length : 1,
-                itemBuilder: (context, rowIndex) {
-                  final row = rows[rowIndex];
-                  final columns = row.category.columnsCount.clamp(4, 10);
-                  final tileWidth = (bounds.maxWidth - 32) / columns;
-                  return Column(
-                    key: ValueKey(row.category.id),
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      if (titles)
-                        Padding(
-                          padding: const EdgeInsets.only(left: 24),
-                          child: Text(row.category.name, style: Theme.of(context).textTheme.labelLarge),
-                        ),
-                      Expanded(
-                        child: ListView.builder(
-                          controller: _horizontal.putIfAbsent(row.category.id, ScrollController.new),
-                          scrollDirection: Axis.horizontal,
-                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 7),
-                          itemExtent: tileWidth,
-                          itemCount: row.tiles.length,
-                          itemBuilder: (context, index) {
-                            final tile = row.tiles[index];
-                            final folder = tile.folder;
-                            return Padding(
-                              key: ValueKey(tile.app.packageName),
-                              padding: const EdgeInsets.symmetric(horizontal: 7),
-                              child: AppCard(
-                                application: tile.app,
-                                category: row.category,
-                                autofocus: rowIndex == 0 && index == 0,
-                                focusNode: _node(row, index),
-                                ensureVisibleOnFocus: false,
-                                enforceAspectRatio: false,
-                                artwork: folder == null ? null : AppFolderArtwork(folder: folder),
-                                open: folder == null ? null : () => openAppFolder(context, folder, row.category),
-                                options: folder == null ? null : () => appFolderOptions(context, folder),
-                                onFocused: () {
-                                  _lastFocused = (row.category.id, tile.app.packageName);
-                                  _rowPosition[row.category.id] = index;
-                                  widget.onFocused();
-                                },
-                                onNavigate: (key) => _navigate(
-                                  key, rows, rowIndex, index, visibleRows, extent, bounds.maxWidth,
+      return Actions(
+        actions: {
+          MoveAppShelfIntent: CallbackAction<MoveAppShelfIntent>(onInvoke: (intent) {
+            final focused = _lastFocused;
+            final index = focused == null ? -1 : rows.indexWhere((row) => row.category.id == focused.$1);
+            if (index < 0) return KeyEventResult.ignored;
+            final column = rows[index].tiles.indexWhere((tile) => tile.app.packageName == focused!.$2);
+            if (column < 0) return KeyEventResult.ignored;
+            final key = intent.direction == TraversalDirection.down
+                ? LogicalKeyboardKey.arrowDown
+                : LogicalKeyboardKey.arrowUp;
+            return _navigate(key, rows, index, column, visibleRows, extent, bounds.maxWidth);
+          }),
+        },
+        child: Stack(
+          alignment: Alignment.bottomCenter,
+          children: [
+            Padding(
+              padding: EdgeInsets.only(bottom: bottomInset),
+              child: SizedBox(
+                height: extent * visibleRows,
+                child: ListView.builder(
+                  controller: _vertical,
+                  physics: const NeverScrollableScrollPhysics(),
+                  padding: EdgeInsets.zero,
+                  itemExtent: extent,
+                  itemCount: _expanded ? rows.length : 1,
+                  itemBuilder: (context, rowIndex) {
+                    final row = rows[rowIndex];
+                    final columns = row.category.columnsCount.clamp(4, 10);
+                    final tileWidth = (bounds.maxWidth - 32) / columns;
+                    return Column(
+                      key: ValueKey(row.category.id),
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        if (titles)
+                          Padding(
+                            padding: const EdgeInsets.only(left: 24),
+                            child: Text(row.category.name, style: Theme.of(context).textTheme.labelLarge),
+                          ),
+                        Expanded(
+                          child: ListView.builder(
+                            controller: _horizontal.putIfAbsent(row.category.id, ScrollController.new),
+                            scrollDirection: Axis.horizontal,
+                            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 7),
+                            itemExtent: tileWidth,
+                            itemCount: row.tiles.length,
+                            itemBuilder: (context, index) {
+                              final tile = row.tiles[index];
+                              final folder = tile.folder;
+                              return Padding(
+                                key: ValueKey(tile.app.packageName),
+                                padding: const EdgeInsets.symmetric(horizontal: 7),
+                                child: AppCard(
+                                  application: tile.app,
+                                  category: row.category,
+                                  autofocus: rowIndex == 0 && index == 0,
+                                  focusNode: _node(row, index),
+                                  ensureVisibleOnFocus: false,
+                                  enforceAspectRatio: false,
+                                  artwork: folder == null ? null : AppFolderArtwork(folder: folder),
+                                  open: folder == null ? null : () => openAppFolder(context, folder, row.category),
+                                  options: folder == null ? null : () => appFolderOptions(context, folder),
+                                  onFocused: () {
+                                    _lastFocused = (row.category.id, tile.app.packageName);
+                                    _rowPosition[row.category.id] = index;
+                                    widget.onFocused();
+                                  },
+                                  onNavigate: (key) => _navigate(
+                                    key, rows, rowIndex, index, visibleRows, extent, bounds.maxWidth,
+                                  ),
+                                  onMove: (direction) {
+                                    final next = direction == AxisDirection.left ? index - 1
+                                        : direction == AxisDirection.right ? index + 1 : index;
+                                    if (next < 0 || next >= row.tiles.length || next == index) return;
+                                    final apps = context.read<AppsService>();
+                                    final oldIndex = row.category.applications.indexOf(tile.app);
+                                    final newIndex = row.category.applications.indexOf(row.tiles[next].app);
+                                    if (oldIndex < 0 || newIndex < 0) return;
+                                    apps.reorderApplication(row.category, oldIndex, newIndex);
+                                    apps.setPendingReorderFocus(tile.app.packageName, row.category.id);
+                                  },
+                                  onMoveEnd: () => context.read<AppsService>().saveApplicationOrderInCategory(row.category),
                                 ),
-                                onMove: (direction) {
-                                  final next = direction == AxisDirection.left ? index - 1
-                                      : direction == AxisDirection.right ? index + 1 : index;
-                                  if (next < 0 || next >= row.tiles.length || next == index) return;
-                                  final apps = context.read<AppsService>();
-                                  final oldIndex = row.category.applications.indexOf(tile.app);
-                                  final newIndex = row.category.applications.indexOf(row.tiles[next].app);
-                                  if (oldIndex < 0 || newIndex < 0) return;
-                                  apps.reorderApplication(row.category, oldIndex, newIndex);
-                                  apps.setPendingReorderFocus(tile.app.packageName, row.category.id);
-                                },
-                                onMoveEnd: () => context.read<AppsService>().saveApplicationOrderInCategory(row.category),
-                              ),
-                            );
-                          },
+                              );
+                            },
+                          ),
                         ),
-                      ),
-                    ],
-                  );
-                },
+                      ],
+                    );
+                  },
               ),
             ),
           ),
         ],
+        ),
       );
     });
   }

@@ -69,6 +69,12 @@ class MoveFocusToSettingsIntent extends Intent {
   const MoveFocusToSettingsIntent();
 }
 
+class MoveAppShelfIntent extends Intent {
+  const MoveAppShelfIntent(this.direction);
+
+  final TraversalDirection direction;
+}
+
 class BackIntent extends Intent {
   const BackIntent();
 }

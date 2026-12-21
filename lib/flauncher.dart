@@ -23,7 +23,7 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:collection/collection.dart';
-import 'package:flutter/gestures.dart' show kDoubleTapSlop;
+import 'package:flutter/gestures.dart' show PointerDeviceKind, PointerScrollEvent, PointerSignalEvent, kDoubleTapSlop;
 import 'package:arclauncher/actions.dart';
 import 'package:arclauncher/custom_traversal_policy.dart';
 import 'package:arclauncher/flauncher_channel.dart';
@@ -77,19 +77,23 @@ class _FLauncherState extends State<FLauncher> with WidgetsBindingObserver {
   Timer? _saverTimer;
   int _saverDelay = 0;
   bool _appActive = true;
-  Duration? _lastShelfDown;
-  Duration? _lastAllAppsUp;
+  (Duration, bool)? _lastShelfDown;
+  (Duration, bool)? _lastAllAppsUp;
   Route<void>? _allAppsRoute;
   static const _doublePressInterval = Duration(milliseconds: 440);
 
   bool _onSaverKey(KeyEvent event) {
     if (event is KeyDownEvent || event is KeyRepeatEvent) _resetSaverTimer();
     if (event is! KeyDownEvent) return false;
+    return _handleAppDirection(event.logicalKey, event.timeStamp, wheel: false);
+  }
+
+  bool _handleAppDirection(LogicalKeyboardKey key, Duration time, {required bool wheel}) {
     if (_allAppsRoute?.isCurrent == true &&
-        event.logicalKey == LogicalKeyboardKey.arrowUp) {
+        key == LogicalKeyboardKey.arrowUp) {
       final previous = _lastAllAppsUp;
-      _lastAllAppsUp = event.timeStamp;
-      if (previous != null && event.timeStamp - previous <= _doublePressInterval) {
+      _lastAllAppsUp = (time, wheel);
+      if (previous != null && previous.$2 == wheel && time - previous.$1 <= _doublePressInterval) {
         _lastAllAppsUp = null;
         _allAppsRoute!.navigator!.pop();
         return true;
@@ -97,7 +101,7 @@ class _FLauncherState extends State<FLauncher> with WidgetsBindingObserver {
       return false;
     }
     _lastAllAppsUp = null;
-    if (event.logicalKey != LogicalKeyboardKey.arrowDown ||
+    if (key != LogicalKeyboardKey.arrowDown ||
         !context.read<SettingsService>().compactHomeRows ||
         ModalRoute.isCurrentOf(context) != true ||
         !context.read<LauncherState>().launcherVisible) {
@@ -105,8 +109,8 @@ class _FLauncherState extends State<FLauncher> with WidgetsBindingObserver {
       return false;
     }
     final previous = _lastShelfDown;
-    _lastShelfDown = event.timeStamp;
-    if (previous != null && event.timeStamp - previous <= _doublePressInterval) {
+    _lastShelfDown = (time, wheel);
+    if (previous != null && previous.$2 == wheel && time - previous.$1 <= _doublePressInterval) {
       _lastShelfDown = null;
       _openAllApps();
       return true;
@@ -114,40 +118,71 @@ class _FLauncherState extends State<FLauncher> with WidgetsBindingObserver {
     return false;
   }
 
+  void _onHomePointerSignal(PointerSignalEvent event) {
+    _resetSaverTimer();
+    if (event is! PointerScrollEvent || event.kind != PointerDeviceKind.mouse ||
+        event.scrollDelta.dy.abs() <= event.scrollDelta.dx.abs() ||
+        ModalRoute.isCurrentOf(context) != true ||
+        !context.read<LauncherState>().launcherVisible) return;
+    final down = event.scrollDelta.dy > 0;
+    final key = down ? LogicalKeyboardKey.arrowDown : LogicalKeyboardKey.arrowUp;
+    if (_handleAppDirection(key, event.timeStamp, wheel: true)) return;
+    final node = FocusManager.instance.primaryFocus;
+    final focusContext = node?.context;
+    if (focusContext == null) return;
+    final direction = down ? TraversalDirection.down : TraversalDirection.up;
+    if (Actions.maybeInvoke(focusContext, MoveAppShelfIntent(direction)) != KeyEventResult.handled) {
+      node!.focusInDirection(direction);
+    }
+  }
+
+  void _onAllAppsPointerSignal(PointerSignalEvent event) {
+    _resetSaverTimer();
+    if (event is! PointerScrollEvent || event.kind != PointerDeviceKind.mouse ||
+        event.scrollDelta.dy.abs() <= event.scrollDelta.dx.abs() ||
+        _allAppsRoute?.isCurrent != true) return;
+    _handleAppDirection(event.scrollDelta.dy < 0 ? LogicalKeyboardKey.arrowUp : LogicalKeyboardKey.arrowDown,
+        event.timeStamp, wheel: true);
+  }
+
   void _openAllApps() {
     final apps = context.read<AppsService>();
     if (!apps.initialized) return;
     final route = MaterialPageRoute<void>(
-      builder: (context) => Stack(
-        fit: StackFit.expand,
-        children: [
-          Consumer<WallpaperService>(
-            builder: (context, wallpaper, _) => _wallpaperLayer(context, wallpaper),
-          ),
-          const ColoredBox(color: Color(0x38000000)),
-          Scaffold(
-            backgroundColor: Colors.transparent,
-            appBar: AppBar(
-              title: const Text('All apps'),
-              backgroundColor: const Color(0x44000000),
-              foregroundColor: Colors.white,
+      builder: (context) => Listener(
+        behavior: HitTestBehavior.opaque,
+        onPointerSignal: _onAllAppsPointerSignal,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            Consumer<WallpaperService>(
+              builder: (context, wallpaper, _) => _wallpaperLayer(context, wallpaper),
             ),
-            body: Consumer<AppsService>(
-              builder: (context, service, _) {
-                final visible = service.applications.where((app) => !app.hidden).toList();
-                final category = Category.withApplications(name: 'All apps', applications: visible);
-                return SingleChildScrollView(
-                  padding: const EdgeInsets.fromLTRB(24, 10, 24, 28),
-                  child: AppsGrid(
-                    category: category,
-                    applications: visible,
-                    showCategoryActions: false,
-                  ),
-                );
-              },
+            const ColoredBox(color: Color(0x38000000)),
+            Scaffold(
+              backgroundColor: Colors.transparent,
+              appBar: AppBar(
+                title: const Text('All apps'),
+                backgroundColor: const Color(0x44000000),
+                foregroundColor: Colors.white,
+              ),
+              body: Consumer<AppsService>(
+                builder: (context, service, _) {
+                  final visible = service.applications.where((app) => !app.hidden).toList();
+                  final category = Category.withApplications(name: 'All apps', applications: visible);
+                  return SingleChildScrollView(
+                    padding: const EdgeInsets.fromLTRB(24, 10, 24, 28),
+                    child: AppsGrid(
+                      category: category,
+                      applications: visible,
+                      showCategoryActions: false,
+                    ),
+                  );
+                },
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
     _allAppsRoute = route;
@@ -205,9 +240,10 @@ class _FLauncherState extends State<FLauncher> with WidgetsBindingObserver {
       _resetSaverTimer();
     }
     return Listener(
+      behavior: HitTestBehavior.translucent,
       onPointerDown: (_) => _resetSaverTimer(),
       onPointerHover: (_) => _resetSaverTimer(),
-      onPointerSignal: (_) => _resetSaverTimer(),
+      onPointerSignal: _onHomePointerSignal,
       child: _buildHome(context),
     );
   }
