@@ -77,28 +77,60 @@ class _FLauncherState extends State<FLauncher> with WidgetsBindingObserver {
   final GlobalKey _dockKey = GlobalKey();
   late final _HeroBackdropBaker _heroBackdropBaker = _HeroBackdropBaker();
   Timer? _saverTimer;
+  Timer? _shelfDownHold;
   int _saverDelay = 0;
   bool _appActive = true;
   bool _movingHomeWidget = false;
   (Duration, bool)? _lastShelfDown;
+  bool _openedAllAppsWithDown = false;
   Route<void>? _allAppsRoute;
   static const _doublePressInterval = Duration(milliseconds: 440);
+  static const _downHoldInterval = Duration(milliseconds: 550);
 
   bool _onSaverKey(KeyEvent event) {
     if (event is KeyDownEvent || event is KeyRepeatEvent) _resetSaverTimer();
+    if (event.logicalKey == LogicalKeyboardKey.arrowDown) {
+      if (event is KeyUpEvent) {
+        _shelfDownHold?.cancel();
+        final opened = _openedAllAppsWithDown;
+        _openedAllAppsWithDown = false;
+        return opened;
+      }
+      if (event is KeyRepeatEvent) return _openedAllAppsWithDown;
+      if (event is KeyDownEvent && _canOpenAllApps()) {
+        if (_handleAppDirection(event.logicalKey, event.timeStamp, wheel: false)) {
+          _shelfDownHold?.cancel();
+          _openedAllAppsWithDown = true;
+          return true;
+        }
+        _shelfDownHold?.cancel();
+        _shelfDownHold = Timer(_downHoldInterval, () {
+          if (!mounted || !_canOpenAllApps()) return;
+          _lastShelfDown = null;
+          _openedAllAppsWithDown = true;
+          _openAllApps();
+        });
+        return false;
+      }
+    }
     if (event is! KeyDownEvent) return false;
-    return _handleAppDirection(event.logicalKey, event.timeStamp, wheel: false);
+    _shelfDownHold?.cancel();
+    _lastShelfDown = null;
+    return false;
   }
 
+  bool _canOpenAllApps() =>
+      _appActive &&
+      !_movingHomeWidget &&
+      _allAppsRoute == null &&
+      ModalRoute.isCurrentOf(context) == true &&
+      context.read<LauncherState>().launcherVisible &&
+      context.read<AppsService>().initialized;
+
   bool _handleAppDirection(LogicalKeyboardKey key, Duration time, {required bool wheel}) {
-    if (_movingHomeWidget) {
-      _lastShelfDown = null;
-      return false;
-    }
     if (key != LogicalKeyboardKey.arrowDown ||
-        !context.read<SettingsService>().compactHomeRows ||
-        ModalRoute.isCurrentOf(context) != true ||
-        !context.read<LauncherState>().launcherVisible) {
+        !_canOpenAllApps() ||
+        (wheel && !context.read<SettingsService>().compactHomeRows)) {
       _lastShelfDown = null;
       return false;
     }
@@ -226,6 +258,7 @@ class _FLauncherState extends State<FLauncher> with WidgetsBindingObserver {
   void dispose() {
     _pendingWallpaperChange?.cancel();
     _saverTimer?.cancel();
+    _shelfDownHold?.cancel();
     HardwareKeyboard.instance.removeHandler(_onSaverKey);
     FLauncherChannel.setBackLongPressedHandler(null);
     FLauncherChannel.setHomePressedHandler(null);
@@ -238,6 +271,11 @@ class _FLauncherState extends State<FLauncher> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     _appActive = state == AppLifecycleState.resumed;
+    if (!_appActive) {
+      _shelfDownHold?.cancel();
+      _lastShelfDown = null;
+      _openedAllAppsWithDown = false;
+    }
     _resetSaverTimer();
     if (state == AppLifecycleState.resumed) {
       context.read<WatchNextService>().refreshPermissionAndItems();
