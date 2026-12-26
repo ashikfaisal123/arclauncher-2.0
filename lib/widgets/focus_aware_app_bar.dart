@@ -14,9 +14,10 @@ import 'network_widget.dart';
 
 class FocusAwareAppBar extends StatefulWidget implements PreferredSizeWidget
 {
-  const FocusAwareAppBar({super.key, required this.onRefresh});
+  const FocusAwareAppBar({super.key, required this.onRefresh, this.scale = 1});
 
   final VoidCallback onRefresh;
+  final double scale;
 
   @override
   State<StatefulWidget> createState() {
@@ -24,7 +25,7 @@ class FocusAwareAppBar extends StatefulWidget implements PreferredSizeWidget
   }
 
   @override
-  Size get preferredSize => Size.fromHeight(kToolbarHeight);
+  Size get preferredSize => Size.fromHeight(kToolbarHeight * scale);
 }
 
 class FocusAwareAppBarState extends State<FocusAwareAppBar>
@@ -49,18 +50,19 @@ class FocusAwareAppBarState extends State<FocusAwareAppBar>
   }
 
   Widget? _statusItem(BuildContext context, SettingsService settings, StatusBarItem item) {
-    const textStyle = TextStyle(fontSize: 20, fontWeight: FontWeight.w600, color: Colors.white);
+    final iconSize = 20 * widget.scale;
+    final textStyle = TextStyle(fontSize: iconSize, fontWeight: FontWeight.w600, color: Colors.white);
     return switch (item) {
       StatusBarItem.settings => AppBarFocusRing(
         focusNode: _settingsFocusNode,
         onPressed: () => SettingsPanel.open(context),
         semanticLabel: 'Settings',
-        child: const WallpaperGlass(child: Icon(Icons.settings_outlined, size: 20, color: Colors.white)),
+        child: WallpaperGlass(child: Icon(Icons.settings_outlined, size: iconSize, color: Colors.white)),
       ),
       StatusBarItem.refresh => AppBarFocusRing(
         onPressed: widget.onRefresh,
         semanticLabel: 'Refresh · Close running apps',
-        child: const WallpaperGlass(child: Icon(Icons.refresh, size: 20, color: Colors.white)),
+        child: WallpaperGlass(child: Icon(Icons.refresh, size: iconSize, color: Colors.white)),
       ),
       StatusBarItem.network when settings.showNetworkIndicatorInStatusBar => AppBarFocusRing(
         onPressed: () => context.read<NetworkService>().openWifiSettings(),
@@ -124,7 +126,7 @@ class FocusAwareAppBarState extends State<FocusAwareAppBar>
         hideInGrid: settings.hideStatusBarInGrid,
         appGridFocused: launcherState.appGridFocused,
       ),
-      builder: (context, data, widget) {
+      builder: (context, data, child) {
         final isVisible = data.pinned || focused || (!data.autoHide && !(data.hideInGrid && data.appGridFocused));
 
         return Focus(
@@ -147,12 +149,12 @@ class FocusAwareAppBarState extends State<FocusAwareAppBar>
                 child: AnimatedContainer(
                   curve: Curves.decelerate,
                   duration: const Duration(milliseconds: 200),
-                  height: isVisible ? kToolbarHeight : 0,
+                  height: isVisible ? widget.preferredSize.height : 0,
                   child: OverflowBox(
                     minHeight: 0,
-                    maxHeight: kToolbarHeight,
+                    maxHeight: widget.preferredSize.height,
                     alignment: Alignment.topCenter,
-                    child: widget!,
+                    child: child!,
                   ),
                 ),
               ),
@@ -162,10 +164,11 @@ class FocusAwareAppBarState extends State<FocusAwareAppBar>
       },
       child: RepaintBoundary(
         child: AppBar(
+          toolbarHeight: widget.preferredSize.height,
           elevation: 0,
           scrolledUnderElevation: 0,
           backgroundColor: Colors.transparent,
-          titleSpacing: 24,
+          titleSpacing: 24 * widget.scale,
           centerTitle: false,
           automaticallyImplyLeading: false,
           title: Consumer<SettingsService>(

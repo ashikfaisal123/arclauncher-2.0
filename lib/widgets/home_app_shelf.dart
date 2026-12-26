@@ -12,6 +12,7 @@ import '../providers/apps_service.dart';
 import '../providers/settings_service.dart';
 import 'app_card.dart';
 import 'app_folder_widgets.dart';
+import 'tv_viewing_scale.dart';
 
 class HomeAppShelf extends StatefulWidget {
   const HomeAppShelf({super.key, required this.categories, required this.onFocused});
@@ -66,8 +67,9 @@ class _HomeAppShelfState extends State<HomeAppShelf> {
     final titles = context.select<SettingsService, bool>((settings) => settings.showCategoryTitles);
     return LayoutBuilder(builder: (context, bounds) {
       final visibleRows = _expanded ? min(2, rows.length) : 1;
-      final bottomInset = min(16.0, bounds.maxHeight / 10);
-      final extent = min(132.0, (bounds.maxHeight - bottomInset) / 2);
+      final scale = tvViewingScale(MediaQuery.sizeOf(context).shortestSide);
+      final bottomInset = min(16.0 * scale, bounds.maxHeight / 10);
+      final extent = min(132.0 * scale, (bounds.maxHeight - bottomInset) / 2);
       final focused = _lastFocused;
       if (focused != null &&
           !rows.any((row) => row.category.id == focused.$1 &&
@@ -123,7 +125,10 @@ class _HomeAppShelfState extends State<HomeAppShelf> {
                         if (titles)
                           Padding(
                             padding: const EdgeInsets.only(left: 24),
-                            child: Text(row.category.name, style: Theme.of(context).textTheme.labelLarge),
+                            child: Text(
+                              row.category.name,
+                              style: Theme.of(context).textTheme.labelLarge?.copyWith(fontSize: 14 * scale),
+                            ),
                           ),
                         Expanded(
                           child: ListView.builder(
@@ -145,6 +150,7 @@ class _HomeAppShelfState extends State<HomeAppShelf> {
                                   focusNode: _node(row, index),
                                   ensureVisibleOnFocus: false,
                                   enforceAspectRatio: false,
+                                  labelScale: scale,
                                   artwork: folder == null ? null : AppFolderArtwork(folder: folder),
                                   open: folder == null ? null : () => openAppFolder(context, folder, row.category),
                                   options: folder == null ? null : () => appFolderOptions(context, folder),

@@ -36,6 +36,7 @@ import 'package:arclauncher/providers/watch_next_service.dart';
 import 'package:arclauncher/widgets/app_card.dart';
 import 'package:arclauncher/widgets/app_folder_widgets.dart';
 import 'package:arclauncher/widgets/home_app_shelf.dart';
+import 'package:arclauncher/widgets/tv_viewing_scale.dart';
 import 'package:arclauncher/widgets/apps_grid.dart';
 import 'package:arclauncher/widgets/arc_screensaver.dart';
 import 'package:arclauncher/widgets/cached_blur_backdrop.dart';
@@ -441,7 +442,11 @@ class _FLauncherState extends State<FLauncher> with WidgetsBindingObserver {
             child: Scaffold(
               backgroundColor: Colors.transparent,
               extendBodyBehindAppBar: true,
-              appBar: FocusAwareAppBar(key: _appBarKey, onRefresh: _closeRunningApps),
+              appBar: FocusAwareAppBar(
+                key: _appBarKey,
+                onRefresh: _closeRunningApps,
+                scale: tvViewingScale(MediaQuery.sizeOf(context).shortestSide).clamp(1.0, 1.4),
+              ),
               // (initialized (data.$1), layoutVersion (data.$2), showAppNamesBelowIcons (data.$3))
               body: Selector2<AppsService, SettingsService, (bool, int, bool, bool)>(
                 selector: (_, appsService, settingsService) =>

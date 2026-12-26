@@ -69,6 +69,7 @@ class AppCard extends StatefulWidget {
   final bool handleUpNavigationToSettings;
   final double scrollAlignment;
   final bool enforceAspectRatio;
+  final double labelScale;
   final VoidCallback? onFocused;
   final bool ensureVisibleOnFocus;
   final bool onlyScrollWhenNearBottom;
@@ -97,6 +98,7 @@ class AppCard extends StatefulWidget {
     this.handleUpNavigationToSettings = false,
     this.scrollAlignment = 0.5,
     this.enforceAspectRatio = true,
+    this.labelScale = 1,
     this.onFocused,
     this.ensureVisibleOnFocus = true,
     this.onlyScrollWhenNearBottom = false,
@@ -340,7 +342,10 @@ class _AppCardState extends State<AppCard> with SingleTickerProviderStateMixin {
                 ),
               ),
               if (showAppNames)
-                Padding(padding: const EdgeInsets.only(top: 8.0), child: _AppNameLabel(name: widget.application.name)),
+                Padding(
+                  padding: const EdgeInsets.only(top: 8.0),
+                  child: _AppNameLabel(name: widget.application.name, scale: widget.labelScale),
+                ),
             ],
           ),
         ),
@@ -756,14 +761,18 @@ class _AppCardState extends State<AppCard> with SingleTickerProviderStateMixin {
 
 class _AppNameLabel extends StatelessWidget {
   final String name;
+  final double scale;
 
-  const _AppNameLabel({required this.name});
+  const _AppNameLabel({required this.name, required this.scale});
 
   @override
   Widget build(BuildContext context) {
     return Text(
       name,
-      style: Theme.of(context).textTheme.bodySmall?.copyWith(fontSize: 12),
+      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+        fontSize: 12 * scale,
+        shadows: scale > 1 ? const [Shadow(color: Colors.black87, blurRadius: 5)] : null,
+      ),
       overflow: TextOverflow.ellipsis,
       maxLines: 1,
       textAlign: TextAlign.center,
