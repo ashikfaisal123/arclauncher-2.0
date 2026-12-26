@@ -81,7 +81,6 @@ class _FLauncherState extends State<FLauncher> with WidgetsBindingObserver {
   bool _appActive = true;
   bool _movingHomeWidget = false;
   (Duration, bool)? _lastShelfDown;
-  (Duration, bool)? _lastAllAppsUp;
   Route<void>? _allAppsRoute;
   static const _doublePressInterval = Duration(milliseconds: 440);
 
@@ -96,18 +95,6 @@ class _FLauncherState extends State<FLauncher> with WidgetsBindingObserver {
       _lastShelfDown = null;
       return false;
     }
-    if (_allAppsRoute?.isCurrent == true &&
-        key == LogicalKeyboardKey.arrowUp) {
-      final previous = _lastAllAppsUp;
-      _lastAllAppsUp = (time, wheel);
-      if (previous != null && previous.$2 == wheel && time - previous.$1 <= _doublePressInterval) {
-        _lastAllAppsUp = null;
-        _allAppsRoute!.navigator!.pop();
-        return true;
-      }
-      return false;
-    }
-    _lastAllAppsUp = null;
     if (key != LogicalKeyboardKey.arrowDown ||
         !context.read<SettingsService>().compactHomeRows ||
         ModalRoute.isCurrentOf(context) != true ||
@@ -146,11 +133,6 @@ class _FLauncherState extends State<FLauncher> with WidgetsBindingObserver {
 
   void _onAllAppsPointerSignal(PointerSignalEvent event) {
     _resetSaverTimer();
-    if (event is! PointerScrollEvent || event.kind != PointerDeviceKind.mouse ||
-        event.scrollDelta.dy.abs() <= event.scrollDelta.dx.abs() ||
-        _allAppsRoute?.isCurrent != true) return;
-    _handleAppDirection(event.scrollDelta.dy < 0 ? LogicalKeyboardKey.arrowUp : LogicalKeyboardKey.arrowDown,
-        event.timeStamp, wheel: true);
   }
 
   void _openAllApps() {
@@ -216,7 +198,6 @@ class _FLauncherState extends State<FLauncher> with WidgetsBindingObserver {
     _allAppsRoute = route;
     unawaited(Navigator.of(context, rootNavigator: true).push(route).then((_) {
       _allAppsRoute = null;
-      _lastAllAppsUp = null;
     }));
   }
 
